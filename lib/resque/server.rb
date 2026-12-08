@@ -73,7 +73,7 @@ module Resque
       end
     end
 
-    %w( overview queues working workers key ).each do |page|
+    %w( overview queues working workers ).each do |page|
       get "/#{page}/?" do
         show page
       end
