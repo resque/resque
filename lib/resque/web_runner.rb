@@ -212,7 +212,6 @@ module Resque
     end
 
     def daemon_execute
-      File.umask 0000
       FileUtils.touch log_file
       STDIN.reopen    log_file
       STDOUT.reopen   log_file, "a"
@@ -231,7 +230,11 @@ module Resque
     end
 
     def kill!
-      pid = File.read(pid_file)
+      pid = File.read(pid_file).strip
+      unless pid.match?(/\A\d+\z/) && pid.to_i > 1
+        logger.warn "Refusing to kill: #{pid_file} does not contain a valid pid"
+        return
+      end
       logger.warn "Sending #{kill_command} to #{pid.to_i}"
       Process.kill(kill_command, pid.to_i)
     rescue => e
