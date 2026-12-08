@@ -19,6 +19,15 @@ describe "Resque::Failure::Redis" do
     Resque::Failure::Redis.all # should not raise an error
   end
 
+  it 'records a failure whose message is labelled UTF-8 but holds invalid bytes' do
+    message = "cannot parse \xFF"
+
+    Resque::Failure::Redis.new(StandardError.new(message), worker, queue, payload).save
+
+    assert_equal "cannot parse ?", Resque::Failure::Redis.all['error']
+    assert_equal "cannot parse \xFF", message
+  end
+
   it '.each iterates correctly (does nothing) for no failures' do
     assert_equal 0, Resque::Failure::Redis.count
     Resque::Failure::Redis.each do |id, item|

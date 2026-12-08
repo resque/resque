@@ -28,6 +28,8 @@ module Resque
       end
 
       def self.count(queue = nil, class_name = nil)
+        check_queue(queue)
+
         if queue
           if class_name
             n = 0
@@ -44,6 +46,7 @@ module Resque
       end
 
       def self.all(offset = 0, limit = 1, queue = :failed)
+        check_queue(queue)
         Resque.list_range(queue, offset, limit)
       end
 
@@ -69,10 +72,12 @@ module Resque
 
       def self.clear(queue = :failed)
         queues = queue ? Array(queue) : self.queues
+        queues.each { |queue| check_queue(queue) }
         queues.each { |queue| data_store.clear_failed_queue(queue) }
       end
 
       def self.requeue(id, queue = :failed)
+        check_queue(queue)
         item = all(id, 1, queue)
         item['retried_at'] = Time.now.strftime("%Y/%m/%d %H:%M:%S")
         data_store.update_item_in_failed_queue(id,Resque.encode(item),queue)
@@ -80,11 +85,13 @@ module Resque
       end
 
       def self.remove(id, queue = :failed)
+        check_queue(queue)
         data_store.remove_from_failed_queue(id,queue)
       end
 
       def self.requeue_queue(queue)
-        failure_queue = Resque::Failure.failure_queue_name(queue)
+        failure_queue = "#{queue}_failed"
+        return unless queues.include?(failure_queue)
         each(0, count(failure_queue), failure_queue) { |id, _| requeue(id, failure_queue) }
       end
 
@@ -93,7 +100,14 @@ module Resque
       end
 
       def self.remove_queue(queue)
-        data_store.remove_failed_queue(Resque::Failure.failure_queue_name(queue))
+        failure_queue = "#{queue}_failed"
+        return unless queues.include?(failure_queue)
+        data_store.remove_failed_queue(failure_queue)
+      end
+
+      def self.check_queue(queue)
+        return if queue.nil? || queue.to_s == "failed"
+        raise ArgumentError, "invalid queue: #{queue}" unless queues.include?(queue.to_s)
       end
 
       def filter_backtrace(backtrace)

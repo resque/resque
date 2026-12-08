@@ -184,6 +184,36 @@ describe "Resque::Failure::RedisMultiQueue" do
     assert_equal expected_ids, ids
   end
 
+  it 'rejects queues that are not registered failure queues' do
+    Resque.redis.rpush('echoes', Resque.encode('queue' => 'default', 'payload' => payload))
+
+    assert_raises(ArgumentError) { Resque::Failure::RedisMultiQueue.count('echoes') }
+    assert_raises(ArgumentError) { Resque::Failure::RedisMultiQueue.all(0, 1, 'echoes') }
+    assert_raises(ArgumentError) { Resque::Failure::RedisMultiQueue.requeue(0, 'echoes') }
+    assert_raises(ArgumentError) { Resque::Failure::RedisMultiQueue.remove(0, 'echoes') }
+    assert_raises(ArgumentError) { Resque::Failure::RedisMultiQueue.clear('echoes') }
+    Resque::Failure::RedisMultiQueue.requeue_queue('echoes')
+    Resque::Failure::RedisMultiQueue.remove_queue('echoes')
+
+    assert_equal 1, Resque.redis.llen('echoes')
+    assert_equal 0, Resque.size('default')
+    assert_empty Resque::Failure::RedisMultiQueue.queues
+  end
+
+  it 'acts on a registered failure queue after it has been emptied' do
+    failure_queue = Resque::Failure.failure_queue_name(queue)
+    @redis_backend.save
+    Resque::Failure::RedisMultiQueue.clear(failure_queue)
+    @redis_backend.save
+
+    Resque::Failure::RedisMultiQueue.requeue_queue(queue)
+    assert_equal 1, Resque.size(queue)
+
+    Resque::Failure::RedisMultiQueue.remove_queue(queue)
+    assert_equal 0, Resque::Failure::RedisMultiQueue.count(failure_queue)
+    assert_includes Resque::Failure::RedisMultiQueue.queues, failure_queue
+  end
+
   it 'stores the failure_id assigned by Resque::Failure.create' do
     with_failure_backend Resque::Failure::RedisMultiQueue do
       Resque::Failure.create(:exception => exception, :worker => worker,
