@@ -63,6 +63,8 @@ describe "Resque web" do
         { 'HTTP_SEC_FETCH_SITE' => 'same-site' },
         { 'HTTP_SEC_FETCH_SITE' => 'cross-site', 'HTTP_ORIGIN' => 'http://localhost' },
         { 'HTTP_ORIGIN' => 'http://evil.example' },
+        { 'HTTP_ORIGIN' => 'https://localhost' },
+        { 'HTTP_ORIGIN' => 'http://localhost:8080' },
         { 'HTTP_ORIGIN' => 'null' }
       ].each do |headers|
         post "/failed/clear", {}, headers
@@ -81,7 +83,8 @@ describe "Resque web" do
         { 'HTTP_SEC_FETCH_SITE' => 'same-origin' },
         { 'HTTP_SEC_FETCH_SITE' => 'none' },
         { 'HTTP_ORIGIN' => 'http://localhost' },
-        { 'HTTP_ORIGIN' => 'https://localhost' },
+        { 'HTTP_ORIGIN' => 'https://localhost', 'HTTP_X_FORWARDED_PROTO' => 'https' },
+        { 'HTTP_ORIGIN' => 'http://localhost:8080', 'HTTP_HOST' => 'localhost:8080' },
         {}
       ].each do |headers|
         create_failure
