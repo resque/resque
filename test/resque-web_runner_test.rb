@@ -60,7 +60,7 @@ describe 'Resque::WebRunner' do
 
       it "writes a url with the port" do
         assert File.exist?(@runner.url_file)
-        assert File.read(@runner.url_file).match(/0.0.0.0\:#{@runner.port}/)
+        assert File.read(@runner.url_file).match(/localhost\:#{@runner.port}/)
       end
 
       it "knows where to find the pid file" do

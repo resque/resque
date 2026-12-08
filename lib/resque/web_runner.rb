@@ -21,7 +21,7 @@ module Resque
       :rack_handler, :port, :options, :args
 
     PORT       = 5678
-    HOST       = WINDOWS ? 'localhost' : '0.0.0.0'
+    HOST       = 'localhost'
 
     def initialize(*runtime_args)
       @options = runtime_args.last.is_a?(Hash) ? runtime_args.pop : {}
@@ -340,7 +340,7 @@ module Resque
         on('-K', "--kill", "kill the running process and exit") { @command = :kill }
         on('-S', "--status", "display the current running PID and URL then quit") { @command = :status }
         string_option("-s", "--server SERVER", "serve using SERVER (thin/mongrel/webrick)", :rack_handler)
-        string_option("-o", "--host HOST", "listen on HOST (default: #{HOST})", :host)
+        string_option("-o", "--host HOST", "listen on HOST (default: #{HOST}, use 0.0.0.0 for all interfaces)", :host)
         string_option("-p", "--port PORT", "use PORT (default: #{PORT})", :port)
         on("-x", "--no-proxy", "ignore env proxy settings (e.g. http_proxy)") { opts[:no_proxy] = true }
         boolean_option("-F", "--foreground", "don't daemonize, run in the foreground", :foreground)
