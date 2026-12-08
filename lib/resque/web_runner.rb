@@ -91,7 +91,7 @@ module Resque
 
     def before_run
       if (redis_conf = options[:redis_conf])
-        logger.info "Using Redis connection '#{redis_conf}'"
+        logger.info "Using Redis connection '#{redact_password(redis_conf)}'"
         Resque.redis = redis_conf
       end
       if (namespace = options[:redis_namespace])
@@ -283,6 +283,15 @@ module Resque
     end
 
   private
+    def redact_password(redis_conf)
+      uri = URI.parse(redis_conf)
+      return redis_conf unless uri.password
+      uri.password = 'REDACTED'
+      uri.to_s
+    rescue URI::Error
+      redis_conf
+    end
+
     def setup_rack_handler
       # First try to set Rack handler via a special hook we honor
       @rack_handler = if @app.respond_to?(:detect_rack_handler)
