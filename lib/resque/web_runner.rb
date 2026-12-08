@@ -284,7 +284,7 @@ module Resque
 
   private
     def redact_password(redis_conf)
-      redis_conf.sub(%r{\A(\w+://[^:@/]*:).*@}, '\1REDACTED@')
+      redis_conf.sub(%r{\A(\w+://[^:@/]*:).*@}m, '\1REDACTED@')
     end
 
     def setup_rack_handler
