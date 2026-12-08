@@ -293,8 +293,13 @@ module Resque
       return false if paused?
       return false unless job ||= reserve
 
-      working_on job
-      procline "Processing #{job.queue} since #{Time.now.to_i} [#{job.payload_class_name}]"
+      begin
+        working_on job
+        procline "Processing #{job.queue} since #{Time.now.to_i} [#{job.payload_class_name}]"
+      rescue StandardError => e
+        report_unprocessable_job(job.queue, encode(job.payload), e)
+        return true
+      end
 
       log_with_severity :info, "got: #{job.inspect}"
       job.worker = self
@@ -307,6 +312,18 @@ module Resque
 
       done_working
       true
+    rescue Job::InvalidPayload => e
+      report_unprocessable_job(e.queue, e.payload, e)
+      true
+    end
+
+    # Fails a job whose payload can't be processed, keeping it as a
+    # string so the failure record can always be stored.
+    def report_unprocessable_job(queue, payload, exception)
+      job = Job.new(queue, 'class' => nil, 'args' => [payload])
+      job.worker = self
+      report_failed_job(job, exception)
+      done_working
     end
 
     # DEPRECATED. Processes a single job. If none is given, it will

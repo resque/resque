@@ -54,6 +54,37 @@ describe "Resque::Worker" do
     assert_equal('Extra Bad job!', Resque::Failure.all['error'])
   end
 
+  it "fails payloads it can't process and keeps working" do
+    nested = '[' * 98 + ']' * 98
+    poison = {
+      'not json' => 'Resque::Job::InvalidPayload',
+      '{"class":"SomeJob","args":["\ud800"]}' => 'Resque::Job::InvalidPayload',
+      '[]' => 'Resque::Job::InvalidPayload',
+      '123' => 'Resque::Job::InvalidPayload',
+      %({"class":"SomeJob","args":[#{nested}]}) => 'JSON::NestingError'
+    }
+    poison.each_key { |payload| Resque.data_store.push_to_queue(:jobs, payload) }
+    Resque::Job.create(:jobs, GoodJob, 'after')
+
+    performed = []
+    without_forking do
+      @worker.work(0) { |job| performed << job.payload['class'] }
+    end
+
+    assert_equal %w[SomeJob GoodJob], performed
+    assert_equal poison.size + 2, Resque::Stat[:processed]
+    failures = Resque::Failure.all(0, poison.size).map do |failure|
+      [failure['payload'], failure['exception'], failure['worker']]
+    end
+    expected = poison.map do |payload, exception|
+      [{ 'class' => nil, 'args' => [payload] }, exception, @worker.to_s]
+    end
+    assert_equal expected, failures
+
+    Resque::Failure.requeue_all
+    assert_equal 0, Resque.size(:jobs)
+  end
+
   it "does not allow exceptions from failure backend to escape" do
     job = Resque::Job.new(:jobs, {})
     with_failure_backend BadFailureBackend do
