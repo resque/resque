@@ -284,12 +284,7 @@ module Resque
 
   private
     def redact_password(redis_conf)
-      uri = URI.parse(redis_conf)
-      return redis_conf unless uri.password
-      uri.password = 'REDACTED'
-      uri.to_s
-    rescue URI::Error
-      redis_conf
+      redis_conf.sub(%r{\A(\w+://[^:@/]*:).*@}, '\1REDACTED@')
     end
 
     def setup_rack_handler
