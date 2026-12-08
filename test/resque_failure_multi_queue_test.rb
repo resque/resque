@@ -200,14 +200,18 @@ describe "Resque::Failure::RedisMultiQueue" do
     assert_empty Resque::Failure::RedisMultiQueue.queues
   end
 
-  it 'accepts a registered failure queue after it has been emptied' do
-    @redis_backend.save
+  it 'acts on a registered failure queue after it has been emptied' do
     failure_queue = Resque::Failure.failure_queue_name(queue)
+    @redis_backend.save
     Resque::Failure::RedisMultiQueue.clear(failure_queue)
+    @redis_backend.save
 
-    assert_equal 0, Resque::Failure::RedisMultiQueue.count(failure_queue)
     Resque::Failure::RedisMultiQueue.requeue_queue(queue)
+    assert_equal 1, Resque.size(queue)
+
     Resque::Failure::RedisMultiQueue.remove_queue(queue)
+    assert_equal 0, Resque::Failure::RedisMultiQueue.count(failure_queue)
+    assert_includes Resque::Failure::RedisMultiQueue.queues, failure_queue
   end
 
   it 'stores the failure_id assigned by Resque::Failure.create' do
