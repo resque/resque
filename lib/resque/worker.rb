@@ -771,7 +771,7 @@ module Resque
           :run_at  => Time.now.utc.iso8601,
           :payload => job.payload
       rescue StandardError => e
-        raise Job::InvalidPayload.new(e.message, job.queue, job.payload.inspect)
+        raise Job::InvalidPayload.new(e.message, job.queue, job.raw_payload || job.payload.inspect)
       end
       data_store.set_worker_payload(self,data)
       state_change

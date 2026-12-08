@@ -58,10 +58,7 @@ describe "Resque::Worker" do
     deep = %({"class":"SomeJob","args":[#{'[' * 98}#{']' * 98}]})
     invalid_utf8 = "{\"class\":\"SomeJob\",\"args\":[\"\xFF\"]}"
     poison = ['not json', '{"class":"SomeJob","args":["\ud800"]}', invalid_utf8, '[]', '123', deep]
-    stored = {
-      invalid_utf8 => "{\"class\":\"SomeJob\",\"args\":[\"\uFFFD\"]}",
-      deep => Resque.decode(deep).inspect
-    }
+    stored = { invalid_utf8 => "{\"class\":\"SomeJob\",\"args\":[\"\uFFFD\"]}" }
     poison.each { |payload| Resque.data_store.push_to_queue(:jobs, payload) }
     Resque::Job.create(:jobs, GoodJob, 'after')
 

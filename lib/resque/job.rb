@@ -84,6 +84,9 @@ module Resque
     # This job's associated payload object.
     attr_reader :payload
 
+    # The payload string as it was popped from the queue, if reserved.
+    attr_accessor :raw_payload
+
     def initialize(queue, payload)
       @queue = queue
       @payload = payload
@@ -154,7 +157,7 @@ module Resque
       return unless string = data_store.pop_from_queue(queue)
       payload = decode(string)
       raise DecodeException, "Job payload is not a JSON object" unless payload.is_a?(Hash)
-      new(queue, payload)
+      new(queue, payload).tap { |job| job.raw_payload = string }
     rescue DecodeException => e
       raise InvalidPayload.new(e.message, queue, string)
     end
