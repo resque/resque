@@ -209,6 +209,22 @@ describe 'Resque::WebRunner' do
       end
     end
 
+    describe 'with a redis connection' do
+      before { @redis = Resque.redis }
+      after { Resque.redis = @redis }
+
+      it 'logs a url connection without its password' do
+        web_runner("-r", "redis://user:s3cr3t@127.0.0.1:6379/0", skip_launch: true)
+        assert_includes @log.string, "Using Redis connection 'redis://user:REDACTED@127.0.0.1:6379/0'"
+        refute_includes @log.string, "s3cr3t"
+      end
+
+      it 'logs a host:port connection as given' do
+        web_runner("-r", "localhost:6379:2", skip_launch: true)
+        assert_includes @log.string, "Using Redis connection 'localhost:6379:2'"
+      end
+    end
+
     describe 'without environment' do
 
       before do
