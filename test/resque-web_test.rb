@@ -96,6 +96,19 @@ describe "Resque web" do
     end
   end
 
+  describe "on an unhandled error in development" do
+    before { Resque::Server.stubs(:environment).returns(:development) }
+
+    it "returns a plain 500 without exception details" do
+      Resque.stubs(:info).raises(RuntimeError, 'secret detail')
+
+      get "/stats.txt"
+
+      assert_equal 500, last_response.status
+      assert_equal '<h1>Internal Server Error</h1>', last_response.body
+    end
+  end
+
   # Working jobs
   describe "on GET to /working" do
     before { get "/working" }

@@ -23,6 +23,7 @@ module Resque
     end
 
     set :static, true
+    set :show_exceptions, false
 
     helpers do
       include Resque::ServerHelper
