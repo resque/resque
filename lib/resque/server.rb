@@ -23,6 +23,7 @@ module Resque
     end
 
     set :static, true
+    set :show_exceptions, false
 
     helpers do
       include Resque::ServerHelper
@@ -36,7 +37,7 @@ module Resque
       if (fetch_site = request.env['HTTP_SEC_FETCH_SITE'])
         !%w[same-origin none].include?(fetch_site)
       elsif (origin = request.env['HTTP_ORIGIN'])
-        origin.sub(%r{\A[a-z][a-z0-9+.-]*://}i, '') != request.host_with_port
+        origin != request.base_url
       else
         false
       end
@@ -72,7 +73,7 @@ module Resque
       end
     end
 
-    %w( overview queues working workers key ).each do |page|
+    %w( overview queues working workers ).each do |page|
       get "/#{page}/?" do
         show page
       end

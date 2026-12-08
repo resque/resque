@@ -47,7 +47,7 @@ describe "Resque web" do
     after { Resque::Server.url_prefix = nil }
 
     it "should contain reverse proxy prefix for asset urls and links" do
-      assert last_response.body.include?(reverse_proxy_prefix)
+      assert CGI.unescapeHTML(last_response.body).include?(reverse_proxy_prefix)
     end
   end
 
@@ -63,6 +63,8 @@ describe "Resque web" do
         { 'HTTP_SEC_FETCH_SITE' => 'same-site' },
         { 'HTTP_SEC_FETCH_SITE' => 'cross-site', 'HTTP_ORIGIN' => 'http://localhost' },
         { 'HTTP_ORIGIN' => 'http://evil.example' },
+        { 'HTTP_ORIGIN' => 'https://localhost' },
+        { 'HTTP_ORIGIN' => 'http://localhost:8080' },
         { 'HTTP_ORIGIN' => 'null' }
       ].each do |headers|
         post "/failed/clear", {}, headers
@@ -81,7 +83,8 @@ describe "Resque web" do
         { 'HTTP_SEC_FETCH_SITE' => 'same-origin' },
         { 'HTTP_SEC_FETCH_SITE' => 'none' },
         { 'HTTP_ORIGIN' => 'http://localhost' },
-        { 'HTTP_ORIGIN' => 'https://localhost' },
+        { 'HTTP_ORIGIN' => 'https://localhost', 'HTTP_X_FORWARDED_PROTO' => 'https' },
+        { 'HTTP_ORIGIN' => 'http://localhost:8080', 'HTTP_HOST' => 'localhost:8080' },
         {}
       ].each do |headers|
         create_failure
@@ -90,6 +93,19 @@ describe "Resque web" do
         assert_equal 302, last_response.status, headers.inspect
         assert_equal 0, Resque::Failure.count, headers.inspect
       end
+    end
+  end
+
+  describe "on an unhandled error in development" do
+    before { Resque::Server.stubs(:environment).returns(:development) }
+
+    it "returns a plain 500 without exception details" do
+      Resque.stubs(:info).raises(RuntimeError, 'secret detail')
+
+      get "/stats.txt"
+
+      assert_equal 500, last_response.status
+      assert_equal '<h1>Internal Server Error</h1>', last_response.body
     end
   end
 
