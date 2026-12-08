@@ -39,6 +39,32 @@ describe "Resque web escaping" do
     end
   end
 
+  describe "the mount point" do
+    it "escapes SCRIPT_NAME in asset tags and links" do
+      script_name = %q{/t"><i x=}
+      worker = Resque::Worker.new('jobs')
+      other_host = Resque::Worker.new('jobs')
+      other_host.to_s = 'other-host:1:jobs'
+      [worker, other_host].each { |w| Resque.data_store.register_worker(w) }
+      Resque.data_store.set_worker_payload(
+        worker, Resque.encode('queue' => 'jobs', 'run_at' => Time.now.to_s,
+                              'payload' => { 'class' => 'SomeJob', 'args' => [] })
+      )
+      Resque::Failure.create(:payload => { 'class' => 'SomeJob', 'args' => [] },
+                             :exception => StandardError.new, :worker => worker, :queue => 'jobs')
+
+      ["/overview", "/queues", "/failed", "/workers", "/working/#{worker}"].each do |path|
+        get path, {}, 'SCRIPT_NAME' => script_name
+
+        assert last_response.ok?, last_response.errors
+        assert_escaped last_response.body, script_name
+      end
+    ensure
+      Resque::Failure.clear
+      [worker, other_host].each { |w| Resque.data_store.unregister_worker(w) { } }
+    end
+  end
+
   describe "queue names" do
     it "escapes them in the queue listing" do
       Resque.push(PAYLOAD, 'class' => 'SomeJob', 'args' => [])

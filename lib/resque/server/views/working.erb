@@ -11,7 +11,7 @@
       <th>Args</th>
     </tr>
       <tr>
-        <td><img src="<%=u 'working.png' %>" alt="working" title="working"></td>
+        <td><img src="<%= h u('working.png') %>" alt="working" title="working"></td>
         <% host, pid, _ = current_worker.to_s.split(':') %>
         <td><a href="<%= h u("/workers/#{current_worker}") %>"><%= h host %>:<%= h pid %></a></td>
         <% queue = data['queue'] %>
