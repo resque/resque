@@ -23,7 +23,7 @@ end
 
 if !system("which redis-server")
   puts '', "** can't find `redis-server` in your path"
-  puts "** try running `sudo rake install`"
+  puts "** install Redis and put redis-server on your PATH"
   abort ''
 end
 

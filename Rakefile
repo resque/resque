@@ -2,8 +2,6 @@
 # Setup
 #
 
-load 'lib/tasks/redis.rake'
-
 $LOAD_PATH.unshift 'lib'
 require 'resque/tasks'
 
@@ -59,13 +57,6 @@ if command? :kicker
     exec "kicker -e rake test lib examples"
   end
 end
-
-
-#
-# Install
-#
-
-task :install => [ 'redis:install', 'dtach:install' ]
 
 
 #
