@@ -288,6 +288,11 @@ It's a thin layer around `rackup` so it's configurable as well:
 
     $ resque-web -p 8282
 
+It listens on `localhost` by default. To accept connections from other
+machines, such as when running in a container, pass a host:
+
+    $ resque-web -o 0.0.0.0
+
 If you have a Resque config file you want evaluated just pass it to
 the script as the final argument:
 
