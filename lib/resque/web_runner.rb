@@ -91,7 +91,7 @@ module Resque
 
     def before_run
       if (redis_conf = options[:redis_conf])
-        logger.info "Using Redis connection '#{redact_password(redis_conf)}'"
+        logger.info "Using Redis connection '#{redact_credentials(redis_conf)}'"
         Resque.redis = redis_conf
       end
       if (namespace = options[:redis_namespace])
@@ -283,8 +283,8 @@ module Resque
     end
 
   private
-    def redact_password(redis_conf)
-      redis_conf.sub(%r{\A(\w+://[^:@/]*:).*@}m, '\1REDACTED@')
+    def redact_credentials(redis_conf)
+      redis_conf.sub(%r{\A(\w+://).*@}m, '\1REDACTED@')
     end
 
     def setup_rack_handler

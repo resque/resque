@@ -213,16 +213,16 @@ describe 'Resque::WebRunner' do
       before { @redis = Resque.redis }
       after { Resque.redis = @redis }
 
-      it 'logs a url connection without its password' do
-        web_runner("-r", "redis://user:s3cr3t@127.0.0.1:6379/0", skip_launch: true)
-        assert_includes @log.string, "Using Redis connection 'redis://user:REDACTED@127.0.0.1:6379/0'"
-        refute_includes @log.string, "s3cr3t"
-      end
-
-      it 'logs an unparseable url connection without its password' do
+      it 'logs a url connection without its credentials' do
         Resque.stubs(:redis=)
-        web_runner("-r", "redis://:s3cr@t@127.0.0.1:6379/0", skip_launch: true)
-        assert_includes @log.string, "Using Redis connection 'redis://:REDACTED@127.0.0.1:6379/0'"
+        [
+          "redis://user:s3cr3t@127.0.0.1:6379/0",
+          "redis://s3cr3t@127.0.0.1:6379/0",
+          "redis://:s3cr@t@127.0.0.1:6379/0",
+          "redis://:s3cr\net@127.0.0.1:6379/0"
+        ].each { |url| web_runner("-r", url, skip_launch: true) }
+
+        assert_equal 4, @log.string.scan("Using Redis connection 'redis://REDACTED@127.0.0.1:6379/0'").size
         refute_includes @log.string, "s3cr"
       end
 
