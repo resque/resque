@@ -307,6 +307,19 @@ module Resque
 
       done_working
       true
+    rescue Job::InvalidPayload => e
+      report_unprocessable_job(e.queue, e.payload, e)
+      true
+    end
+
+    # Fails a job whose payload can't be processed, keeping it as a
+    # string so the failure record can always be stored.
+    def report_unprocessable_job(queue, payload, exception)
+      payload = payload.dup.force_encoding(Encoding::UTF_8).scrub
+      job = Job.new(queue, 'class' => nil, 'args' => [payload])
+      job.worker = self
+      report_failed_job(job, exception)
+      done_working
     end
 
     # DEPRECATED. Processes a single job. If none is given, it will
@@ -752,10 +765,14 @@ module Resque
     # Given a job, tells Redis we're working on it. Useful for seeing
     # what workers are doing and when.
     def working_on(job)
-      data = encode \
-        :queue   => job.queue,
-        :run_at  => Time.now.utc.iso8601,
-        :payload => job.payload
+      data = begin
+        encode \
+          :queue   => job.queue,
+          :run_at  => Time.now.utc.iso8601,
+          :payload => job.payload
+      rescue StandardError => e
+        raise Job::InvalidPayload.new(e.message, job.queue, job.raw_payload || job.payload.inspect)
+      end
       data_store.set_worker_payload(self,data)
       state_change
     end
