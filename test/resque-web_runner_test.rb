@@ -170,6 +170,45 @@ describe 'Resque::WebRunner' do
       end
     end
 
+    describe 'pid and log files' do
+      before do
+        @app_dir = Dir.mktmpdir
+        @umask = File.umask(0o022)
+        web_runner(skip_launch: true, app_dir: @app_dir)
+      end
+
+      after do
+        File.umask(@umask)
+        FileUtils.rm_rf(@app_dir)
+      end
+
+      it 'creates them without group or world write access' do
+        [STDIN, STDOUT, STDERR].each { |io| io.stubs(:reopen) }
+        @runner.stubs(:at_exit)
+        @runner.daemon_execute
+
+        [@runner.pid_file, @runner.log_file].each do |file|
+          assert_equal 0, File.stat(file).mode & 0o022, file
+        end
+        assert_equal 0o022, File.umask
+      end
+
+      it 'refuses to kill when the pid file does not hold a valid pid' do
+        Process.expects(:kill).never
+        ["", "0", "1", "-1", "abc", "123abc"].each do |contents|
+          File.write(@runner.pid_file, contents)
+          @runner.kill!
+        end
+        assert_equal 6, @log.string.scan("Refusing to kill").size
+      end
+
+      it 'kills the pid in the pid file' do
+        File.write(@runner.pid_file, "12345\n")
+        Process.expects(:kill).with(:INT, 12345)
+        @runner.kill!
+      end
+    end
+
     describe 'without environment' do
 
       before do
