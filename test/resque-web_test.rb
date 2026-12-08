@@ -47,7 +47,7 @@ describe "Resque web" do
     after { Resque::Server.url_prefix = nil }
 
     it "should contain reverse proxy prefix for asset urls and links" do
-      assert last_response.body.include?(reverse_proxy_prefix)
+      assert CGI.unescapeHTML(last_response.body).include?(reverse_proxy_prefix)
     end
   end
 
