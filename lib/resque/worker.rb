@@ -293,13 +293,8 @@ module Resque
       return false if paused?
       return false unless job ||= reserve
 
-      begin
-        working_on job
-        procline "Processing #{job.queue} since #{Time.now.to_i} [#{job.payload_class_name}]"
-      rescue StandardError => e
-        report_unprocessable_job(job.queue, encode(job.payload), e)
-        return true
-      end
+      working_on job
+      procline "Processing #{job.queue} since #{Time.now.to_i} [#{job.payload_class_name}]"
 
       log_with_severity :info, "got: #{job.inspect}"
       job.worker = self
@@ -320,6 +315,7 @@ module Resque
     # Fails a job whose payload can't be processed, keeping it as a
     # string so the failure record can always be stored.
     def report_unprocessable_job(queue, payload, exception)
+      payload = payload.dup.force_encoding(Encoding::UTF_8).scrub
       job = Job.new(queue, 'class' => nil, 'args' => [payload])
       job.worker = self
       report_failed_job(job, exception)
@@ -769,10 +765,14 @@ module Resque
     # Given a job, tells Redis we're working on it. Useful for seeing
     # what workers are doing and when.
     def working_on(job)
-      data = encode \
-        :queue   => job.queue,
-        :run_at  => Time.now.utc.iso8601,
-        :payload => job.payload
+      data = begin
+        encode \
+          :queue   => job.queue,
+          :run_at  => Time.now.utc.iso8601,
+          :payload => job.payload
+      rescue StandardError => e
+        raise Job::InvalidPayload.new(e.message, job.queue, job.payload.inspect)
+      end
       data_store.set_worker_payload(self,data)
       state_change
     end
