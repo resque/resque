@@ -63,6 +63,17 @@ module Resque
     # abort the job.
     DontPerform = Class.new(StandardError)
 
+    # Raised by Job.reserve when a popped payload can't be turned into a job.
+    class InvalidPayload < DecodeException
+      attr_reader :queue, :payload
+
+      def initialize(message, queue, payload)
+        super(message)
+        @queue = queue
+        @payload = payload
+      end
+    end
+
     # The worker object which is currently processing this job.
     attr_accessor :worker
 
@@ -140,8 +151,12 @@ module Resque
     # Given a string queue name, returns an instance of Resque::Job
     # if any jobs are available. If not, returns nil.
     def self.reserve(queue)
-      return unless payload = Resque.pop(queue)
+      return unless string = data_store.pop_from_queue(queue)
+      payload = decode(string)
+      raise DecodeException, "Job payload is not a JSON object" unless payload.is_a?(Hash)
       new(queue, payload)
+    rescue DecodeException => e
+      raise InvalidPayload.new(e.message, queue, string)
     end
 
     # Attempts to perform the work represented by this job instance.

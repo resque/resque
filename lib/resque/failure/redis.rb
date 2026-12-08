@@ -79,6 +79,7 @@ module Resque
       def self.requeue(id, queue = nil)
         check_queue(queue)
         item = all(id)
+        return unless item['payload']['class']
         item['retried_at'] = UTF8Util.clean(Time.now.strftime("%Y/%m/%d %H:%M:%S %Z"))
         data_store.update_item_in_failed_queue(id,Resque.encode(item))
         Job.create(item['queue'], item['payload']['class'], *item['payload']['args'])
