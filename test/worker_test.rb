@@ -55,15 +55,14 @@ describe "Resque::Worker" do
   end
 
   it "fails payloads it can't process and keeps working" do
-    nested = '[' * 98 + ']' * 98
-    poison = {
-      'not json' => 'Resque::Job::InvalidPayload',
-      '{"class":"SomeJob","args":["\ud800"]}' => 'Resque::Job::InvalidPayload',
-      '[]' => 'Resque::Job::InvalidPayload',
-      '123' => 'Resque::Job::InvalidPayload',
-      %({"class":"SomeJob","args":[#{nested}]}) => 'JSON::NestingError'
+    deep = %({"class":"SomeJob","args":[#{'[' * 98}#{']' * 98}]})
+    invalid_utf8 = "{\"class\":\"SomeJob\",\"args\":[\"\xFF\"]}"
+    poison = ['not json', '{"class":"SomeJob","args":["\ud800"]}', invalid_utf8, '[]', '123', deep]
+    stored = {
+      invalid_utf8 => "{\"class\":\"SomeJob\",\"args\":[\"\uFFFD\"]}",
+      deep => Resque.decode(deep).inspect
     }
-    poison.each_key { |payload| Resque.data_store.push_to_queue(:jobs, payload) }
+    poison.each { |payload| Resque.data_store.push_to_queue(:jobs, payload) }
     Resque::Job.create(:jobs, GoodJob, 'after')
 
     performed = []
@@ -76,8 +75,8 @@ describe "Resque::Worker" do
     failures = Resque::Failure.all(0, poison.size).map do |failure|
       [failure['payload'], failure['exception'], failure['worker']]
     end
-    expected = poison.map do |payload, exception|
-      [{ 'class' => nil, 'args' => [payload] }, exception, @worker.to_s]
+    expected = poison.map do |payload|
+      [{ 'class' => nil, 'args' => [stored.fetch(payload, payload)] }, 'Resque::Job::InvalidPayload', @worker.to_s]
     end
     assert_equal expected, failures
 
