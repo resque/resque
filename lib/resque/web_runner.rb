@@ -153,6 +153,8 @@ module Resque
         false
       rescue Errno::ECONNREFUSED, Errno::EPERM, Errno::ETIMEDOUT
         true
+      rescue OpenURI::HTTPError
+        false
       end
     end
 
