@@ -137,6 +137,7 @@ module Resque
 
         until port_open?
           @port += 1
+          raise "no open port found between #{PORT} and #{port - 1}" if port > PORT + 100
           announce_port_attempted
         end
       end

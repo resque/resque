@@ -63,6 +63,11 @@ describe 'Resque::WebRunner' do
         refute @runner.port_open?
       end
 
+      it "gives up when no port in range is open" do
+        @runner.stubs(:port_open?).returns(false)
+        assert_raises(RuntimeError) { @runner.find_port }
+      end
+
       it "writes a url with the port" do
         assert File.exist?(@runner.url_file)
         assert File.read(@runner.url_file).match(/localhost\:#{@runner.port}/)
