@@ -58,9 +58,21 @@ describe 'Resque::WebRunner' do
         assert File.exist?(@runner.app_dir)
       end
 
+      it "treats a port that answers with an HTTP error as in use" do
+        @runner.stubs(:uri_open).raises(OpenURI::HTTPError.new('404 Not Found', StringIO.new))
+        refute @runner.port_open?
+      end
+
+      it "gives up when no port in range is open" do
+        @runner.stubs(:port_open?).returns(false)
+        error = assert_raises(SystemExit) { @runner.start }
+        assert_equal 1, error.status
+        assert_includes @log.string, "no open port found"
+      end
+
       it "writes a url with the port" do
         assert File.exist?(@runner.url_file)
-        assert File.read(@runner.url_file).match(/0.0.0.0\:#{@runner.port}/)
+        assert File.read(@runner.url_file).match(/localhost\:#{@runner.port}/)
       end
 
       it "knows where to find the pid file" do
