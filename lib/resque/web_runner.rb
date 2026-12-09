@@ -120,7 +120,7 @@ module Resque
       run!
     rescue RuntimeError => e
       logger.warn "There was an error starting '#{app_name}': #{e}"
-      exit
+      exit 1
     end
 
     def find_port
