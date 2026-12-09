@@ -65,7 +65,9 @@ describe 'Resque::WebRunner' do
 
       it "gives up when no port in range is open" do
         @runner.stubs(:port_open?).returns(false)
-        assert_raises(RuntimeError) { @runner.find_port }
+        error = assert_raises(SystemExit) { @runner.start }
+        assert_equal 1, error.status
+        assert_includes @log.string, "no open port found"
       end
 
       it "writes a url with the port" do
