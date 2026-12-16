@@ -791,6 +791,20 @@ describe "Resque::Worker" do
     assert_equal worker.queues, found.queues
   end
 
+  it "prunes dead workers only when their full queue names match" do
+    worker = Resque::Worker.new("jobs:urgent")
+    worker.stubs(:worker_pids).returns([])
+    ["jobs:urgent", "jobs"].each_with_index do |queue, index|
+      dead = Resque::Worker.new(queue)
+      dead.to_s = "#{worker.hostname}:#{index}:#{queue}"
+      dead.register_worker
+    end
+
+    worker.prune_dead_workers
+
+    assert_equal ["#{worker.hostname}:1:jobs"], Resque.workers.map(&:to_s)
+  end
+
   it "prunes dead workers with heartbeat older than prune interval" do
     assert_equal({}, Resque::Worker.all_heartbeats)
     now = Time.now

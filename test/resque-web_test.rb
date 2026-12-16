@@ -18,6 +18,18 @@ describe "Resque web" do
                            queue: 'jobs', payload: { 'class' => 'SomeJob', 'args' => [] })
   end
 
+  it "shows full queue names with colons on both worker pages" do
+    worker = Resque::Worker.new("jobs:urgent", "jobs:low")
+    worker.register_worker
+
+    ["/workers/all", "/workers/#{Rack::Utils.escape_path(worker.to_s)}"].each do |path|
+      get path
+      assert last_response.ok?, last_response.errors
+      assert_includes last_response.body, ">jobs:urgent</a>"
+      assert_includes last_response.body, ">jobs:low</a>"
+    end
+  end
+
   # Root path test
   describe "on GET to /" do
     before { get "/" }

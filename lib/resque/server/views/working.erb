@@ -12,7 +12,7 @@
     </tr>
       <tr>
         <td><img src="<%= h u('working.png') %>" alt="working" title="working"></td>
-        <% host, pid, _ = current_worker.to_s.split(':') %>
+        <% host, pid, _ = Resque::Worker.split_id(current_worker) %>
         <td><a href="<%= h u("/workers/#{current_worker}") %>"><%= h host %>:<%= h pid %></a></td>
         <% queue = data['queue'] %>
         <td><a class="queue" href="<%= h u("/queues/#{queue}") %>"><%= h queue %></a></td>
@@ -52,7 +52,7 @@
     <% worker_jobs.sort_by { |_w, j| j['run_at'] ? j['run_at'].to_s() : '' }.each do |worker, job| %>
       <tr>
         <td class='icon'><img src="<%= h u(state = worker.state) %>.png" alt="<%= h state %>" title="<%= h state %>"></td>
-        <% host, pid, _queues = worker.to_s.split(':') %>
+        <% host, pid, _queues = Resque::Worker.split_id(worker) %>
         <td class='where'><a href="<%= h u("/workers/#{worker}") %>"><%= h host %>:<%= h pid %></a></td>
         <td class='queues queue'>
           <a class="queue-tag" href="<%= h u("/queues/#{job['queue']}") %>"><%= h job['queue'] %></a>

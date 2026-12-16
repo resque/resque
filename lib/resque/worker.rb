@@ -88,12 +88,17 @@ module Resque
       end.compact
     end
 
+    # Queue names may contain colons, so only split off the host and pid.
+    def self.split_id(id)
+      id.to_s.split(':', 3)
+    end
+
     # Returns a single worker object. Accepts a string id.
     def self.find(worker_id, options = {})
       skip_exists = options[:skip_exists]
 
       if skip_exists || exists?(worker_id)
-        host, pid, queues_raw = worker_id.split(':', 3)
+        host, pid, queues_raw = split_id(worker_id)
         queues = queues_raw.split(',')
         worker = new(*queues)
         worker.hostname = host
@@ -672,7 +677,7 @@ module Resque
           next
         end
 
-        host, pid, worker_queues_raw = worker.id.split(':', 3)
+        host, pid, worker_queues_raw = Worker.split_id(worker.id)
         worker_queues = worker_queues_raw.split(",")
         unless @queues.include?("*") || (worker_queues.to_set == @queues.to_set)
           # If the worker we are trying to prune does not belong to the queues

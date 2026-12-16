@@ -98,7 +98,7 @@ module Resque
       hosts = Hash.new { [] }
 
       Resque.workers.each do |worker|
-        host, _ = worker.to_s.split(':')
+        host, _ = Resque::Worker.split_id(worker)
         hosts[host] += [worker.to_s]
       end
 
