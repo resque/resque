@@ -70,15 +70,15 @@ module Resque
       when 'none'
         []
       when 'hash'
-        Resque.redis.hgetall(key).to_a[start..(start + 20)]
+        Resque.redis.hgetall(key).to_a[start..(start + 19)]
       when 'list'
-        Resque.redis.lrange(key, start, start + 20)
+        Resque.redis.lrange(key, start, start + 19)
       when 'set'
-        Resque.redis.smembers(key)[start..(start + 20)]
+        Resque.redis.smembers(key)[start..(start + 19)]
       when 'string'
         [Resque.redis.get(key)]
       when 'zset'
-        Resque.redis.zrange(key, start, start + 20)
+        Resque.redis.zrange(key, start, start + 19)
       end
     end
 
@@ -183,10 +183,8 @@ module Resque
         name ? "No #{name}s" : '<b>0</b>'
       elsif size == 1
         'Showing <b>1</b>' + (name ? " #{name}" : '')
-      elsif size > failed_per_page
-        "Showing #{start}-#{stop} of <b>#{size}</b>" + (name ? " #{name}s" : '')
       else
-        "Showing #{start} to <b>#{size - 1}</b>" + (name ? " #{name}s" : '')
+        "Showing #{start + 1} to #{[stop + 1, size].min} of <b>#{size}</b>" + (name ? " #{name}s" : '')
       end
     end
   end
