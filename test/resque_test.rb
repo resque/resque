@@ -249,6 +249,7 @@ describe "Resque" do
     end
 
     it "keeps track of resque keys" do
+      Resque.redis.redis.set("not-resque", 1)
       # ignore the heartbeat key that gets set in a background thread
       keys = Resque.keys - ['workers:heartbeat']
 
