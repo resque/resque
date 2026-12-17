@@ -757,7 +757,8 @@ to clean up. These environment variables change that:
   instead, which raises `Resque::TermException` in the job. If the child is still
   running after `RESQUE_TERM_TIMEOUT`, it is sent `KILL`. With
   `FORK_PER_JOB=false` there is no child, so `TERM` and `INT` raise
-  `Resque::TermException` in the worker immediately and neither timeout applies.
+  `Resque::TermException` in the worker immediately, `USR1` does nothing, and
+  neither timeout applies.
 * `RESQUE_TERM_TIMEOUT` - Seconds the child has to exit after receiving `TERM`.
   Defaults to 4.
 * `RESQUE_PRE_SHUTDOWN_TIMEOUT` - Seconds to let the child keep working before
