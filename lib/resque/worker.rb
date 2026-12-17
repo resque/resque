@@ -682,7 +682,7 @@ module Resque
           next
         end
 
-        host, pid, worker_queues_raw = worker.id.split(':')
+        host, pid, worker_queues_raw = worker.id.split(':', 3)
         worker_queues = worker_queues_raw.split(",")
         unless @queues.include?("*") || (worker_queues.to_set == @queues.to_set)
           # If the worker we are trying to prune does not belong to the queues
