@@ -915,7 +915,7 @@ module Resque
       `ps -A -o pid,comm | grep "[r]uby" | grep -v "resque-web"`.split("\n").map do |line|
         real_pid = line.split(' ')[0]
         pargs_command = `pargs -a #{real_pid} 2>/dev/null | grep [r]esque | grep -v "resque-web"`
-        if pargs_command.split(':')[1] == " resque-#{Resque::VERSION}"
+        if pargs_command.split(':')[1] =~ /\A resque-[0-9]/
           real_pid
         end
       end.compact

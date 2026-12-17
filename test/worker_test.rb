@@ -1064,6 +1064,19 @@ describe "Resque::Worker" do
     assert !known_workers.empty?
   end
 
+  it "solaris_worker_pids finds workers of any resque version" do
+    @worker.stubs(:`).with('ps -A -o pid,comm | grep "[r]uby" | grep -v "resque-web"').returns("101 ruby\n102 ruby\n103 ruby\n")
+    {
+      "101" => "argv[0]: resque-#{Resque::VERSION}: Waiting for jobs\n",
+      "102" => "argv[0]: resque-1.27.4: Waiting for jobs\n",
+      "103" => ""
+    }.each do |pid, pargs|
+      @worker.stubs(:`).with("pargs -a #{pid} 2>/dev/null | grep [r]esque | grep -v \"resque-web\"").returns(pargs)
+    end
+
+    assert_equal %w[101 102], @worker.solaris_worker_pids
+  end
+
   it "Processed jobs count" do
     @worker.work(0)
     assert_equal 1, Resque.info[:processed]
