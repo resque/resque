@@ -81,12 +81,8 @@ module Resque
     def reconnect
       if Gem::Version.new(Redis::VERSION) < Gem::Version.new("5") && @redis._client.respond_to?(:connect)
         # redis-rb 4's disconnect! sends a TLS close_notify on the socket shared with the parent
-        begin
-          @redis._client.connect
-        rescue Redis::BaseConnectionError
-          @redis._client.instance_variable_set(:@connection, nil)
-          raise
-        end
+        @redis._client.instance_variable_set(:@connection, nil)
+        @redis._client.connect
       else
         @redis.disconnect!
       end
