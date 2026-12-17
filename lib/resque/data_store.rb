@@ -87,7 +87,11 @@ module Resque
     # Returns an array of all known Resque keys in Redis. SCAN walks the whole
     # keyspace, so be careful - this can be slow for big databases.
     def all_resque_keys
-      @redis.scan_each.to_a.uniq
+      prefix = "#{@redis.namespace}:"
+      redis = @redis.redis
+      nodes = redis.respond_to?(:nodes) ? redis.nodes : [redis]
+      keys = nodes.flat_map { |node| node.scan_each(match: "#{prefix}*").to_a }
+      keys.uniq.map { |key| key.delete_prefix(prefix) }
     end
 
     def server_time
