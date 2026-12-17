@@ -1,6 +1,5 @@
 require 'time'
 require 'set'
-require 'redis/distributed'
 
 module Resque
   # A Resque Worker processes jobs. On platforms that support fork(2),
@@ -78,17 +77,8 @@ module Resque
       names = all
       return [] unless names.any?
 
-      reportedly_working = {}
-
-      begin
-        reportedly_working = data_store.workers_map(names).reject do |key, value|
-          value.nil? || value.empty?
-        end
-      rescue Redis::Distributed::CannotDistribute
-        names.each do |name|
-          value = data_store.get_worker_payload(name)
-          reportedly_working[name] = value unless value.nil? || value.empty?
-        end
+      reportedly_working = data_store.workers_map(names).reject do |key, value|
+        value.nil? || value.empty?
       end
 
       reportedly_working.keys.map do |key|

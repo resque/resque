@@ -39,7 +39,7 @@ Minitest.after_run do
     pids = processes.map { |process| process.split(" ")[0] }
     puts "Killing test redis server..."
     pids.each { |pid| Process.kill("TERM", pid.to_i) }
-    system("rm -f #{$dir}/dump.rdb #{$dir}/dump-cluster.rdb")
+    system("rm -f #{$dir}/dump.rdb")
   end
 end
 
@@ -67,18 +67,9 @@ class GlobalSpecHooks < Minitest::Spec
 end
 
 
-if ENV.key? 'RESQUE_DISTRIBUTED'
-  require 'redis/distributed'
-  puts "Starting redis for testing at localhost:9736 and localhost:9737..."
-  `redis-server #{$dir}/redis-test.conf`
-  `redis-server #{$dir}/redis-test-cluster.conf`
-  r = Redis::Distributed.new(['redis://localhost:9736', 'redis://localhost:9737'])
-  Resque.redis = Redis::Namespace.new :resque, :redis => r
-else
-  puts "Starting redis for testing at localhost:9736..."
-  `redis-server #{$dir}/redis-test.conf`
-  Resque.redis = 'localhost:9736'
-end
+puts "Starting redis for testing at localhost:9736..."
+`redis-server #{$dir}/redis-test.conf`
+Resque.redis = 'localhost:9736'
 
 ##
 # Helper to perform job classes
