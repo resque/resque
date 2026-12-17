@@ -755,15 +755,19 @@ to clean up. These environment variables change that:
 
 * `TERM_CHILD` - When set, `TERM`, `INT` and `USR1` send `TERM` to the child
   instead, which raises `Resque::TermException` in the job. If the child is still
-  running after `RESQUE_TERM_TIMEOUT`, it is sent `KILL`.
+  running after `RESQUE_TERM_TIMEOUT`, it is sent `KILL`. With
+  `FORK_PER_JOB=false` there is no child, so `TERM` and `INT` raise
+  `Resque::TermException` in the worker immediately and neither timeout applies.
 * `RESQUE_TERM_TIMEOUT` - Seconds the child has to exit after receiving `TERM`.
   Defaults to 4.
 * `RESQUE_PRE_SHUTDOWN_TIMEOUT` - Seconds to let the child keep working before
   sending it `TERM`. Defaults to 0. Requires `TERM_CHILD`.
-* `GRACEFUL_TERM` - When set, `TERM` behaves like `QUIT`.
+* `GRACEFUL_TERM` - When set, `TERM` behaves like `QUIT`, taking precedence over
+  `TERM_CHILD`.
 
 `Resque::TermException` is a `SignalException`, not a `StandardError`, so a bare
-`rescue` won't catch it. Rescue it explicitly in your job to clean up.
+`rescue` won't catch it. Rescue it explicitly in your job to clean up, then
+re-raise it so the job is recorded as failed rather than successful.
 
 #### Heroku
 
