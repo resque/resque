@@ -122,7 +122,7 @@ module Resque
   #      `Redis.new(url: ...)`, so its path selects the db, not a namespace.
   #   3. A Hash of `Redis.new` options, e.g. {:host => 'localhost', :port => 6379, :db => 0}
   #   4. A `Redis::Namespace` or `Resque::DataStore`, used as is
-  #   5. A `Redis` instance, or another object with the same command methods
+  #   5. A `Redis` instance, or another object with the same interface
   #
   # Except for 4, keys are namespaced under `resque` unless form 1 gives a
   # namespace.
