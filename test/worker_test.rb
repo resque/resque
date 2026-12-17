@@ -1506,9 +1506,9 @@ describe "Resque::Worker" do
       it "drops the inherited connection when reconnecting fails" do
         Resque.redis.ping
         client = Resque.redis._client
-        client.stubs(:establish_connection).raises(Redis::CannotConnectError)
+        client.stubs(:establish_connection).raises(OpenSSL::SSL::SSLError)
 
-        assert_raises(Redis::CannotConnectError) { Resque.redis.reconnect }
+        assert_raises(OpenSSL::SSL::SSLError) { Resque.redis.reconnect }
         refute client.connected?
       end
     end
