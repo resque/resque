@@ -116,12 +116,13 @@ module Resque
   extend ::Forwardable
 
   # Accepts:
-  #   1. A 'host:port[:db][/namespace]' String, e.g. 'localhost:6379:1/myapp'
+  #   1. A 'host:port[:db][/namespace]' String, e.g. 'localhost:6379:1/myapp'.
+  #      The db follows a colon: 'localhost:6379/1' means namespace '1'.
   #   2. A 'redis://' or 'rediss://' URL String. The URL is handed to
   #      `Redis.new(url: ...)`, so its path selects the db, not a namespace.
   #   3. A Hash of `Redis.new` options, e.g. {:host => 'localhost', :port => 6379, :db => 0}
   #   4. A `Redis::Namespace` or `Resque::DataStore`, used as is
-  #   5. Any other Redis client, e.g. a `Redis` instance
+  #   5. A `Redis` instance, or another object with the same command methods
   #
   # Except for 4, keys are namespaced under `resque` unless form 1 gives a
   # namespace.
