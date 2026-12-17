@@ -750,6 +750,21 @@ If you want to stop processing jobs, but want to leave the worker running
 (for example, to temporarily alleviate load), use `USR2` to stop processing,
 then `CONT` to start it again. It's also possible to [pause all workers](#pausing-all-workers).
 
+By default `TERM` and `INT` send `KILL` to the child, so the job has no chance
+to clean up. These environment variables change that:
+
+* `TERM_CHILD` - When set, `TERM`, `INT` and `USR1` send `TERM` to the child
+  instead, which raises `Resque::TermException` in the job. If the child is still
+  running after `RESQUE_TERM_TIMEOUT`, it is sent `KILL`.
+* `RESQUE_TERM_TIMEOUT` - Seconds the child has to exit after receiving `TERM`.
+  Defaults to 4.
+* `RESQUE_PRE_SHUTDOWN_TIMEOUT` - Seconds to let the child keep working before
+  sending it `TERM`. Defaults to 0. Requires `TERM_CHILD`.
+* `GRACEFUL_TERM` - When set, `TERM` behaves like `QUIT`.
+
+`Resque::TermException` is a `SignalException`, not a `StandardError`, so a bare
+`rescue` won't catch it. Rescue it explicitly in your job to clean up.
+
 #### Heroku
 
 When shutting down processes, Heroku sends every process a TERM signal at the
@@ -763,14 +778,9 @@ install the [`resque-heroku-signals`](https://github.com/iloveitaly/resque-herok
 addon which adds the required signal handling to make the behavior described above work.
 Related issue: https://github.com/resque/resque/issues/1559
 
-To accomplish this set the following environment variables:
-
-* `RESQUE_PRE_SHUTDOWN_TIMEOUT` - The time between the parent receiving a shutdown signal (TERM by default) and it sending that signal on to the child process. Designed to give the child process
-time to complete before being forced to die.
-
-* `TERM_CHILD` - Must be set for `RESQUE_PRE_SHUTDOWN_TIMEOUT` to be used. After the timeout, if the child is still running it will raise a `Resque::TermException` and exit.
-
-* `RESQUE_TERM_TIMEOUT` - By default you have a few seconds to handle `Resque::TermException` in your job. `RESQUE_TERM_TIMEOUT` and `RESQUE_PRE_SHUTDOWN_TIMEOUT` must be lower than the [heroku dyno timeout](https://devcenter.heroku.com/articles/limits#exit-timeout).
+To accomplish this, set `TERM_CHILD` and `RESQUE_PRE_SHUTDOWN_TIMEOUT` (see
+[Signals](#signals)). `RESQUE_PRE_SHUTDOWN_TIMEOUT` plus `RESQUE_TERM_TIMEOUT` must
+be lower than the [heroku dyno timeout](https://devcenter.heroku.com/articles/limits#exit-timeout).
 
 #### Pausing all workers
 
