@@ -84,12 +84,10 @@ module Resque
       nil
     end
 
-    # Returns an array of all known Resque keys in Redis. Redis' KEYS operation
-    # is O(N) for the keyspace, so be careful - this can be slow for big databases.
+    # Returns an array of all known Resque keys in Redis. SCAN walks the whole
+    # keyspace, so be careful - this can be slow for big databases.
     def all_resque_keys
-      @redis.keys("*").map do |key|
-        key.sub("#{@redis.namespace}:", '')
-      end
+      @redis.scan_each.to_a.uniq
     end
 
     def server_time
