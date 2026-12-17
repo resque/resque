@@ -256,12 +256,12 @@ describe "Resque" do
       assert_equal ["queue:people", "queues"].sort, keys.sort
     end
 
-    it "keeps track of resque keys across distributed nodes" do
+    it "keeps track of resque keys behind nested namespaces on distributed nodes" do
       distributed = Redis::Distributed.new(%w(redis://localhost:9736/1 redis://localhost:9736/2))
-      Resque.redis = Redis::Namespace.new(:resque, :redis => distributed)
-      %w(one two three four).each { |key| Resque.redis.set(key, 1) }
+      Resque.redis = Redis::Namespace.new(:resque, :redis => Redis::Namespace.new(:app, :redis => distributed))
+      %w(a b c d).each { |key| Resque.redis.set(key, 1) }
 
-      assert_equal %w(four one three two), (Resque.keys - ['workers:heartbeat']).sort
+      assert_equal %w(a b c d), (Resque.keys - ['workers:heartbeat']).sort
     end
 
     it "keeps stats" do
