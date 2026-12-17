@@ -99,9 +99,7 @@ module Resque
         prefix = "#{redis.namespace}:#{prefix}" if redis.namespace
         redis = redis.redis
       end
-      nodes = redis.respond_to?(:nodes) ? redis.nodes : [redis]
-      keys = nodes.flat_map { |node| node.scan_each(match: "#{prefix}*").to_a }
-      keys.uniq.map { |key| key.delete_prefix(prefix) }
+      redis.scan_each(match: "#{prefix}*").to_a.uniq.map { |key| key.delete_prefix(prefix) }
     end
 
     def server_time
