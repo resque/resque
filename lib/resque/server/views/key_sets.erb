@@ -1,6 +1,6 @@
 <% if key = params[:key] %>
 
-  <p class='sub'><%= page_entries_info start = params[:start].to_i, start + 20, size = redis_get_size(key) %></p>
+  <p class='sub'><%= page_entries_info start = params[:start].to_i, start + 19, size = redis_get_size(key) %></p>
 
   <h1>Key "<%= escape_html(key) %>" is a <%= resque.redis.type key %></h1>
   <table>
