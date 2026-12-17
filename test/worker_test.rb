@@ -1475,6 +1475,15 @@ describe "Resque::Worker" do
 
         refute closed_in_child
       end
+
+      it "drops the inherited connection when reconnecting fails" do
+        Resque.redis.ping
+        client = Resque.redis._client
+        client.stubs(:establish_connection).raises(Redis::CannotConnectError)
+
+        assert_raises(Redis::CannotConnectError) { Resque.redis.reconnect }
+        refute client.connected?
+      end
     end
 
     it "tries to reconnect three times before giving up and the failure does not unregister the parent" do

@@ -79,13 +79,18 @@ module Resque
     # Force a reconnect to Redis without closing the connection in the parent
     # process after a fork.
     def reconnect
-      if Gem::Version.new(Redis::VERSION) < Gem::Version.new("5")
+      if Gem::Version.new(Redis::VERSION) < Gem::Version.new("5") && @redis._client.respond_to?(:connect)
         # redis-rb 4's disconnect! sends a TLS close_notify on the socket shared with the parent
-        @redis._client.connect
+        begin
+          @redis._client.connect
+        rescue Redis::BaseConnectionError
+          @redis._client.instance_variable_set(:@connection, nil)
+          raise
+        end
       else
         @redis.disconnect!
-        @redis.ping
       end
+      @redis.ping
       nil
     end
 
