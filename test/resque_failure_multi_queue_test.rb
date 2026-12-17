@@ -214,6 +214,15 @@ describe "Resque::Failure::RedisMultiQueue" do
     assert_includes Resque::Failure::RedisMultiQueue.queues, failure_queue
   end
 
+  it 'includes the time zone in retried_at' do
+    failure_queue = Resque::Failure.failure_queue_name(queue)
+    @redis_backend.save
+    Resque::Failure::RedisMultiQueue.requeue(0, failure_queue)
+
+    retried_at = Resque::Failure::RedisMultiQueue.all(0, 1, failure_queue)['retried_at']
+    assert_equal Time.now.strftime('%Z'), retried_at.split.last
+  end
+
   it 'stores the failure_id assigned by Resque::Failure.create' do
     with_failure_backend Resque::Failure::RedisMultiQueue do
       Resque::Failure.create(:exception => exception, :worker => worker,
