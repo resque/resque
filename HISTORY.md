@@ -1,3 +1,40 @@
+## 3.3.0
+
+### Breaking Changes
+
+* **resque-web listens on `localhost` by default** - pass `-o 0.0.0.0` to bind to all interfaces (#1989)
+* **Minimum redis-namespace version is now 1.8.1** (#1999)
+* Removed the `redis:install` and `dtach:install` rake tasks (#1991)
+
+### Security
+
+* resque-web: Compare the full origin, scheme included, in the same-origin check (#1990)
+* resque-web: HTML-escape the URL prefix and `SCRIPT_NAME`, never render exception details in error pages, and drop the broken `/key` routes (#1990)
+* resque-web: Confirm "Clear Retried Jobs" without an inline handler (#1985)
+* resque-web: Stop creating world-writable pid and log files, and mask the Redis password in the startup log (#1988)
+* `resque kill` only kills registered workers on this host (#1988)
+* `RedisMultiQueue` only acts on registered failure queues (#1987)
+
+### Added
+
+* Allow redis-namespace 2.x (#2006)
+
+### Fixed
+
+* Fail the job, not the worker, when a payload can't be processed (#1986)
+* Record failures whose messages contain invalid UTF-8 (#1987)
+* Don't close the parent's Redis connection when reconnecting after fork (#1994)
+* Preserve colons in queue names when parsing worker IDs, so those workers are pruned (#1993, #1995)
+* Match any resque version in Solaris worker discovery (#2002)
+* Include the time zone in `retried_at` for `RedisMultiQueue` (#1996)
+* Remove the broken `Redis::Distributed` worker fallback and test mode (#2004)
+* resque-web: List stats keys with `SCAN` instead of `KEYS` (#1999)
+* resque-web: Show 1-based positions in pagination (#1998)
+* resque-web: Separate the Retry and Remove buttons on failed jobs (#1997)
+* Document `TERM_CHILD` and the shutdown signals outside the Heroku section (#2001)
+* Clarify the `Resque.redis=` comment (#2000)
+* Cancel superseded CI runs on pull requests (#2003)
+
 ## 3.2.0
 
 ### Security
