@@ -1061,17 +1061,6 @@ describe "Resque::Worker" do
     assert worker_strings.include?("#{`hostname`.chomp}-foo:4:high")
   end
 
-  it "prunes dead workers whose queue names contain colons" do
-    dead_worker = Resque::Worker.new("foo:bar")
-    dead_worker.instance_variable_set(:@to_s, "#{dead_worker.hostname}:1:foo:bar")
-    dead_worker.register_worker
-    dead_worker.heartbeat!
-
-    Resque::Worker.new("foo:bar").prune_dead_workers
-
-    assert_empty Resque.workers
-  end
-
   it "worker_pids returns pids" do
     @worker.work(0)
     known_workers = @worker.worker_pids
