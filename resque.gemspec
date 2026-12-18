@@ -24,7 +24,7 @@ Gem::Specification.new do |s|
 
   s.add_dependency "base64", "~> 0.1"
   s.add_dependency "logger"
-  s.add_dependency "redis-namespace", "~> 1.6"
+  s.add_dependency "redis-namespace", "~> 1.8", ">= 1.8.1"
   s.add_dependency "redis", ">= 4.0"
   s.add_dependency "sinatra", ">= 2.0"
   s.add_dependency "multi_json", "~> 1.0"
