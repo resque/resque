@@ -60,11 +60,10 @@ module Resque
     end
 
     # Compatibility with any non-Resque classes that were using Resque.redis as a way to access Redis
-    def method_missing(sym,*args,&block)
+    def method_missing(sym,*args,**kwargs,&block)
       # TODO: deprecation warning?
-      @redis.send(sym,*args,&block)
+      @redis.send(sym,*args,**kwargs,&block)
     end
-    ruby2_keywords(:method_missing)
 
     # make use respond like redis
     def respond_to?(method,include_all=false)
