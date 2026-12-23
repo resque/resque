@@ -34,6 +34,12 @@ describe "Resque" do
     assert_equal 0, Resque.size(:default)
   end
 
+  it "forwards keyword arguments to redis" do
+    Resque.redis.zadd("scores", [[1, "one"], [2, "two"]])
+
+    assert_equal ["one"], Resque.redis.zrangebyscore("scores", "-inf", "+inf", limit: [0, 1])
+  end
+
   it "can put jobs on a queue" do
     assert Resque::Job.create(:jobs, 'SomeJob', 20, '/tmp')
     assert Resque::Job.create(:jobs, 'SomeJob', 20, '/tmp')
