@@ -64,6 +64,7 @@ module Resque
       # TODO: deprecation warning?
       @redis.send(sym,*args,&block)
     end
+    ruby2_keywords(:method_missing)
 
     # make use respond like redis
     def respond_to?(method,include_all=false)
