@@ -1,3 +1,10 @@
+## 3.3.1
+
+### Fixed
+
+* Forward keyword arguments through `Resque.redis`, so calls like `Resque.redis.set(k, v, ex: 10)` work with redis-namespace 2.0 (#2008)
+* Fix dead GitHub pull request help link in CONTRIBUTING.md (#2007)
+
 ## 3.3.0
 
 ### Breaking Changes
