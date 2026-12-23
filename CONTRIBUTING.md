@@ -8,7 +8,7 @@ The main way to contribute to Resque is to write some code! Here's how:
 1. [Fork](https://help.github.com/articles/fork-a-repo) Resque
 2. Create a topic branch - `git checkout -b my_branch`
 3. Push to your branch - `git push origin my_branch`
-4. Create a [Pull Request](http://help.github.com/pull-requests/) from your
+4. Create a [Pull Request](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request-from-a-fork) from your
    branch
 5. That's it!
 
