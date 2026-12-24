@@ -107,6 +107,27 @@ describe "Resque::Failure::Redis" do
     assert_equal 5, num_iterations
   end
 
+  it '.remove removes only the failure at the given index' do
+    %w(first second third).each do |name|
+      Resque::Failure::Redis.new(exception, worker, name, payload).save
+    end
+
+    assert_equal 1, Resque::Failure::Redis.remove(1)
+
+    assert_equal %w(first third),
+                 Resque::Failure::Redis.all(0, 3).map { |item| item['queue'] }
+  end
+
+  it '.remove leaves the queue readable when it is interrupted' do
+    2.times { @redis_backend.save }
+    ::Redis::Namespace.any_instance.stubs(:lrem).raises(Interrupt)
+
+    assert_raises(Interrupt) { Resque::Failure::Redis.remove(0) }
+
+    assert_equal [queue, queue],
+                 Resque::Failure::Redis.all(0, 2).map { |item| item['queue'] }
+  end
+
   it 'stores the failure_id assigned by Resque::Failure.create' do
     with_failure_backend Resque::Failure::Redis do
       Resque::Failure.create(:exception => exception, :worker => worker,
