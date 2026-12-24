@@ -212,8 +212,12 @@ module Resque
       def remove_from_failed_queue(index_in_failed_queue,failed_queue_name=nil)
         failed_queue_name ||= :failed
         hopefully_unique_value_we_can_use_to_delete_job = ""
-        @redis.lset(failed_queue_name, index_in_failed_queue, hopefully_unique_value_we_can_use_to_delete_job)
-        @redis.lrem(failed_queue_name, 1,                     hopefully_unique_value_we_can_use_to_delete_job)
+        # In a transaction, so that no reader gets the placeholder, which is not
+        # valid JSON, and an interrupted removal does not leave it in the queue.
+        @redis.multi do |transaction|
+          transaction.lset(failed_queue_name, index_in_failed_queue, hopefully_unique_value_we_can_use_to_delete_job)
+          transaction.lrem(failed_queue_name, 1,                     hopefully_unique_value_we_can_use_to_delete_job)
+        end.last
       end
     end
 
