@@ -77,6 +77,14 @@ describe "Resque::Stat" do
     assert_equal 1, Resque::Stat['hello']
   end
 
+  it "#decr with the data store of Resque" do
+    Resque::Stat.data_store = Resque.data_store
+    Resque::Stat.incr('hello', 3)
+
+    assert_equal 1, Resque::Stat.decr('hello', 2)
+    assert_equal 1, Resque::Stat['hello']
+  end
+
   it '#clear' do
     assert_equal 2, Resque::Stat.incr('hello', 2)
     assert_equal 2, Resque::Stat['hello']
