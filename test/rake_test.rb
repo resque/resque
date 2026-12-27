@@ -1,6 +1,9 @@
 require "rake"
 require "test_helper"
 require "mocha"
+require "open3"
+require "timeout"
+require "tmpdir"
 
 describe "rake tasks" do
   before do
@@ -61,6 +64,69 @@ describe "rake tasks" do
     it 'requires COUNT environment variable' do
       assert_system_exit("set COUNT env var, e.g. $ COUNT=2 rake resque:workers") do
         run_rake_task("resque:workers")
+      end
+    end
+
+    it 'forwards pause and resume to both workers' do
+      with_workers do |launcher, events, workers|
+        Process.kill("USR2", launcher)
+        assert_equal workers, worker_events(events, "before_pause")
+        Process.kill("CONT", launcher)
+        assert_equal workers, worker_events(events, "after_pause")
+        Process.kill("QUIT", launcher)
+      end
+    end
+
+    it 'waits for both workers and exits successfully on TERM' do
+      with_workers { |launcher| Process.kill("TERM", launcher) }
+    end
+
+    it 'shuts down each worker once on a foreground interrupt' do
+      with_workers { |launcher| Process.kill("INT", -launcher) }
+    end
+
+    def worker_events(events, name)
+      2.times.map do
+        event, pid = events.readline.split
+        assert_equal name, event
+        pid
+      end.sort
+    end
+
+    def with_workers
+      skip unless Process.respond_to?(:setpgid)
+
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, "Rakefile"), <<~'RAKE')
+          require "resque"
+          require "resque/tasks"
+          Resque.redis = "localhost:9736"
+
+          # Stop any remaining workers if the test closes the input pipe.
+          Resque.before_first_fork { Thread.new { STDIN.read; exit! } }
+          hooks = %i[before_first_fork before_pause after_pause shutdown
+                     worker_exit]
+          hooks.each do |hook|
+            Resque.public_send(hook) do
+              STDOUT.syswrite("#{hook} #{Process.pid}\n")
+            end
+          end
+        RAKE
+
+        env = { "COUNT" => "2", "QUEUE" => "test", "INTERVAL" => "0.05" }
+        opts = { chdir: dir, pgroup: true }
+        Open3.popen2(env, "rake", "resque:workers", opts) do |_, io, launcher|
+          Timeout.timeout(15) do
+            workers = worker_events(io, "before_first_fork")
+            assert_equal 2, workers.uniq.size
+            yield launcher.pid, io, workers
+            assert_predicate launcher.value, :success?
+            expected = %w[shutdown worker_exit].product(workers)
+            assert_equal expected.sort, io.readlines.map(&:split).sort
+          end
+        ensure
+          Process.kill("KILL", -launcher.pid) if launcher.alive?
+        end
       end
     end
 

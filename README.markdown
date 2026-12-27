@@ -178,8 +178,11 @@ Or, you can start multiple workers:
 
     $ COUNT=2 QUEUE=* rake resque:workers
 
-This will spawn two Resque workers, each in its own process. Hitting
-ctrl-c should be sufficient to stop them all.
+For development, this starts two workers in separate processes. Send
+[worker signals](#signals) to the `resque:workers` process to control both
+workers. For example, send `USR2` to pause them and `CONT` to resume. On
+`TERM`, `INT` (Ctrl-C) or `QUIT`, the launcher forwards the signal and waits
+for the workers to exit.
 
 #### Priorities and Queue Lists
 
