@@ -103,6 +103,29 @@ describe "Resque::Worker" do
     end
   end
 
+  it "removes its pidfile when the worker stops, but not when a child exits" do
+    with_pidfile do
+      existed_after_job = nil
+      Resque.queue_empty { existed_after_job = File.exist?(ENV["PIDFILE"]) }
+      @worker.run_at_exit_hooks = true
+      @worker.prepare
+      @worker.work(0)
+
+      assert existed_after_job
+      refute File.exist?(ENV["PIDFILE"])
+    end
+  end
+
+  it "leaves the pidfile alone when it holds another PID" do
+    with_pidfile do
+      @worker.prepare
+      File.write(ENV["PIDFILE"], Process.pid + 1)
+      @worker.work(0)
+
+      assert_equal (Process.pid + 1).to_s, File.read(ENV["PIDFILE"])
+    end
+  end
+
   it "daemonizes when ENV['BACKGROUND'] is supplied and #prepare is called" do
     Process.expects(:daemon)
     with_background do

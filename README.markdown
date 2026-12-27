@@ -251,6 +251,9 @@ worker process.  Use the PIDFILE option for easy access to the PID:
 
     $ PIDFILE=./resque.pid QUEUE=file_serve rake resque:work
 
+The worker deletes the file when it stops, unless another process has written its
+own PID to it.
+
 #### Running in the background
 
 There are scenarios where it's helpful for
