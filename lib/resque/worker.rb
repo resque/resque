@@ -965,16 +965,24 @@ module Resque
     def perform_with_fork(job, &block)
       run_hook :before_fork, job
 
+      # The exit status alone can't tell whether the job was processed: the
+      # child exits with `exit!`, and an `at_exit` hook can change the status.
+      reader, writer = IO.pipe
+
       begin
         @child = fork do
+          reader.close
           unregister_signal_handlers if term_child
           perform(job, &block)
+          writer.write('.')
           exit! unless run_at_exit_hooks
         end
       rescue NotImplementedError
         @fork_per_job = false
         perform(job, &block)
         return
+      ensure
+        writer.close
       end
 
       srand # Reseeding
@@ -986,8 +994,14 @@ module Resque
         nil
       end
 
-      job.fail(DirtyExit.new("Child process received unhandled signal #{$?}", $?)) if $?.signaled?
+      if $?.signaled?
+        job.fail(DirtyExit.new("Child process received unhandled signal #{$?}", $?))
+      elsif !$?.success? && !reader.read_nonblock(1, exception: false).is_a?(String)
+        job.fail(DirtyExit.new("Child process exited before finishing the job #{$?}", $?))
+      end
       @child = nil
+    ensure
+      reader&.close
     end
 
     def log_with_severity(severity, message)
