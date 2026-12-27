@@ -290,6 +290,15 @@ describe "Resque web" do
       refute_equal failure_id, Resque::Failure.all(0)['failure_id']
     end
 
+    it "accepts an ID that isn't a string" do
+      Resque::Failure.clear
+      Resque::Failure.create(exception: StandardError.new('boom'), worker: Resque::Worker.new(:jobs),
+                             queue: 'jobs', payload: { 'class' => 'SomeJob', 'args' => [] }, failure_id: 42)
+
+      post "/failed/remove/0", failure_id: "42"
+      assert_equal 0, Resque::Failure.count
+    end
+
     it "goes by position for a failure without an ID" do
       Resque::Failure.clear
       with_failure_id_generation(false) { create_failure }
