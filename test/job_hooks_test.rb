@@ -631,6 +631,7 @@ describe "Resque.dup_job_args" do
   module RecordArgs
     def before_perform_change_args(options)
       options['before'] = true
+      options.default = 'fallback'
     end
 
     def after_perform_record_args(options)
@@ -646,11 +647,11 @@ describe "Resque.dup_job_args" do
     extend RecordArgs
 
     def self.perform(options)
-      raise "before_perform change is missing" unless options['before']
+      raise "before_perform changes are missing" unless options['before'] && options['missing'] == 'fallback'
 
       options.delete('id')
       options['tags'].first << '!'
-      raise options['error'] if options['error']
+      raise options['error'] if options.key?('error')
     end
   end
 
