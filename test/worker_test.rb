@@ -1738,6 +1738,18 @@ describe "Resque::Worker" do
       assert_equal 1, Resque::Stat[:failed]
     end
 
+    it "does not fail a finished job when an overridden perform drops its block" do
+      def @worker.perform(job)
+        super(job, &nil)
+      end
+
+      Resque::Job.create(:jobs, GoodJob, 'x')
+      @worker.work(0)
+
+      assert_equal 0, Resque::Failure.count
+      assert_equal 0, Resque.size(:jobs)
+    end
+
     it "fails a job that raises only once" do
       Resque::Job.create(:jobs, BadJob)
       @worker.work(0)
