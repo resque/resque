@@ -199,6 +199,20 @@ describe "Resque" do
     end
   end
 
+  it "stores the class name in inline job payloads" do
+    payload = nil
+    job = Object.new
+    job.define_singleton_method(:perform) {}
+    Resque::Job.stubs(:new).with { |_queue, job_payload| payload = job_payload; true }.returns(job)
+    begin
+      Resque.inline = true
+      Resque.enqueue(SomeIvarJob, 20, '/tmp')
+    ensure
+      Resque.inline = false
+    end
+    assert_equal "SomeIvarJob", payload['class']
+  end
+
   describe "with people in the queue" do
     before do
       Resque.push(:people, { 'name' => 'chris' })
