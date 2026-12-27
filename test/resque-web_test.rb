@@ -330,6 +330,38 @@ describe "Resque web" do
       assert_equal 302, last_response.status
       assert_equal 0, Resque::Failure.count
     end
+
+    it "only acts on the failure that was shown" do
+      get "/failed"
+      failure_id = last_response.body[/name="failure_id" value="([^"]+)"/, 1]
+      assert_equal Resque::Failure.all(0)['failure_id'], failure_id
+
+      create_failure
+      ["/failed", "/failed/failed"].each do |path|
+        ["requeue", "remove"].each do |action|
+          post "#{path}/#{action}/1", failure_id: failure_id
+          assert_equal 409, last_response.status
+          post "#{path}/#{action}/2", failure_id: failure_id
+          assert_equal 409, last_response.status
+        end
+      end
+      assert_equal 0, Resque.size(:jobs)
+      assert_equal 2, Resque::Failure.count
+
+      post "/failed/requeue/0", failure_id: failure_id
+      post "/failed/remove/0", failure_id: failure_id
+      assert_equal 1, Resque.size(:jobs)
+      refute_equal failure_id, Resque::Failure.all(0)['failure_id']
+    end
+
+    it "goes by position for a failure without an ID" do
+      Resque::Failure.clear
+      with_failure_id_generation(false) { create_failure }
+
+      get "/failed"
+      assert_includes last_response.body, "/failed/remove/0"
+      refute_includes last_response.body, 'name="failure_id"'
+    end
   end
 
   describe "on every page" do
