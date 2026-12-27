@@ -45,6 +45,9 @@ else
 end
 ```
 
+`resque-web` does this for its Retry and Remove buttons, and asks you to reload
+the page when the failure has moved.
+
 This is a read followed by a write, not an atomic operation. The list can still
 shift between the two, so the check narrows the window rather than closing it -
 it turns "silently acted on the wrong record" into "usually caught it". If you

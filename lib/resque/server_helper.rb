@@ -178,6 +178,14 @@ module Resque
       classes
     end
 
+    # Failures recorded before Resque 3.1, or with ID generation turned off,
+    # have no ID and are only identified by their position.
+    def failure_id_field(job)
+      return unless job['failure_id']
+
+      %(<input type="hidden" name="failure_id" value="#{h job['failure_id']}" />)
+    end
+
     def page_entries_info(start, stop, size, name = nil)
       if size == 0
         name ? "No #{name}s" : '<b>0</b>'

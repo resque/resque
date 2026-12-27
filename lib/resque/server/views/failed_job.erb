@@ -11,15 +11,18 @@
         <div class='retried'>
           Retried <b><span class="time"><%= DateTime.parse(job['retried_at']).strftime(failed_date_format) %></span></b>
           <form method="POST" action="<%= h u("#{queue}/remove/#{id}") %>" class="remove">
+            <%= failure_id_field(job) %>
             <input type="submit" name="" value="Remove" />
           </form>
         </div>
       <% else %>
         <div class='controls'>
           <form method="POST" action="<%= h u("#{queue}/requeue/#{id}") %>" class="retry">
+            <%= failure_id_field(job) %>
             <input type="submit" name="" value="Retry" />
           </form>
           <form method="POST" action="<%= h u("#{queue}/remove/#{id}") %>">
+            <%= failure_id_field(job) %>
             <input type="submit" name="" value="Remove" />
           </form>
         </div>

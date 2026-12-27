@@ -43,6 +43,17 @@ module Resque
       end
     end
 
+    # Positions shift when other failures are removed, so check that the
+    # failure at this one is still the one the page showed.
+    def check_failure_id(index, queue = nil)
+      return unless params[:failure_id]
+
+      failure = [Resque::Failure.all(index, 1, queue)].flatten.first
+      return if failure && failure['failure_id'] == params[:failure_id]
+
+      halt 409, 'The list of failed jobs has changed. Reload the page and try again.'
+    end
+
     def show(page, layout = true)
       response["Cache-Control"] = "max-age=0, private, must-revalidate"
       begin
@@ -145,6 +156,7 @@ module Resque
     end
 
     post "/failed/requeue/:index/?" do
+      check_failure_id(params[:index])
       Resque::Failure.requeue(params[:index])
       if request.xhr?
         return Resque::Failure.all(params[:index])['retried_at']
@@ -154,6 +166,7 @@ module Resque
     end
 
     post "/failed/:queue/requeue/:index/?" do
+      check_failure_id(params[:index], params[:queue])
       Resque::Failure.requeue(params[:index], params[:queue])
       if request.xhr?
         return Resque::Failure.all(params[:index],1,params[:queue])['retried_at']
@@ -163,11 +176,13 @@ module Resque
     end
 
     post "/failed/remove/:index/?" do
+      check_failure_id(params[:index])
       Resque::Failure.remove(params[:index])
       redirect u('failed')
     end
 
     post "/failed/:queue/remove/:index/?" do
+      check_failure_id(params[:index], params[:queue])
       Resque::Failure.remove(params[:index], params[:queue])
       redirect url_path("/failed/#{params[:queue]}")
     end
