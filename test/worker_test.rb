@@ -1716,6 +1716,16 @@ describe "Resque::Worker" do
       assert_equal 0, Resque::Failure.count
     end
 
+    it "fails a job only once when the block given to work raises" do
+      Resque::Job.create(:jobs, BadJob)
+      _, err = capture_subprocess_io { @worker.work(0) { raise 'callback' } }
+
+      assert_match(/callback/, err)
+      assert_equal 1, Resque::Failure.count
+      assert_equal 'RuntimeError', Resque::Failure.all['exception']
+      assert_equal 1, Resque::Stat[:failed]
+    end
+
     it "fails a job that raises only once" do
       Resque::Job.create(:jobs, BadJob)
       @worker.work(0)
