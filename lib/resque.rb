@@ -453,12 +453,16 @@ module Resque
   #
   # If no queue can be inferred this method will raise a `Resque::NoQueueError`
   #
+  # An Active Job class is enqueued through Active Job instead, which uses its
+  # `queue_as` and callbacks. Hooks defined on it aren't run.
+  #
   # Returns true if the job was queued, nil if the job was rejected by a
-  # before_enqueue hook.
+  # before_enqueue hook or callback.
   #
   # This method is considered part of the `stable` API.
-  def enqueue(klass, *args)
-    enqueue_to(queue_from_class(klass), klass, *args)
+  def enqueue(klass, *args, **kwargs)
+    queue = queue_from_class(klass) unless active_job_class?(klass)
+    enqueue_to(queue, klass, *args, **kwargs)
   end
 
   # Just like `enqueue` but allows you to specify the queue you want to
@@ -467,10 +471,14 @@ module Resque
   # `queue` should be the String name of the queue you're targeting.
   #
   # Returns true if the job was queued, nil if the job was rejected by a
-  # before_enqueue hook.
+  # before_enqueue hook or callback.
   #
   # This method is considered part of the `stable` API.
-  def enqueue_to(queue, klass, *args)
+  def enqueue_to(queue, klass, *args, **kwargs)
+    return enqueue_active_job(queue, klass, *args, **kwargs) if active_job_class?(klass)
+
+    args << kwargs unless kwargs.empty?
+
     # Perform before_enqueue hooks. Don't perform enqueue if any hook returns false
     before_hooks = Plugin.before_enqueue_hooks(klass).collect do |hook|
       klass.send(hook, *args)
@@ -650,6 +658,23 @@ module Resque
   end
 
   private
+
+  def active_job_class?(klass)
+    defined?(::ActiveJob::Base) && klass.is_a?(Class) && klass < ::ActiveJob::Base
+  end
+
+  def enqueue_active_job(queue, klass, *args, **kwargs)
+    unless %w[resque inline test].include?(klass.queue_adapter_name)
+      raise NoQueueError, "#{klass} uses Active Job's #{klass.queue_adapter_name} adapter. " \
+                          "Set its queue_adapter to :resque to enqueue it with Resque."
+    end
+
+    job = klass.new(*args, **kwargs)
+    enqueued = job.enqueue(queue ? { :queue => queue } : {})
+    raise job.enqueue_error if job.enqueue_error
+
+    enqueued ? true : nil
+  end
 
   @hooks = Hash.new { |h, k| h[k] = [] }
 
