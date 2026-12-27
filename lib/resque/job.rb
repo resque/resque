@@ -104,7 +104,7 @@ module Resque
       if Resque.inline?
         # Instantiating a Resque::Job and calling perform on it so callbacks run
         # decode(encode(args)) to ensure that args are normalized in the same manner as a non-inline job
-        new(:inline, {'class' => klass, 'args' => decode(encode(args))}).perform
+        new(:inline, {'class' => klass.to_s, 'args' => decode(encode(args))}).perform
       else
         Resque.push(queue, :class => klass.to_s, :args => args)
       end
