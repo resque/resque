@@ -978,6 +978,8 @@ module Resque
             writer.write('.')
             block.call(performed_job) if block
           end
+          # An overridden `perform` may not pass the block along.
+          writer.write('.')
           exit! unless run_at_exit_hooks
         end
       rescue NotImplementedError

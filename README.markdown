@@ -707,6 +707,8 @@ Resque uses `Kernel#exit!` for exiting its workers' child processes. So any `at_
 
 You can alter this behavior by setting the `RUN_AT_EXIT_HOOKS` environment variable.
 
+If a job calls `exit!` itself, the child exits before the job is finished, so the job is recorded as failed with a `Resque::DirtyExit`. To end a job early without failing it, return from `perform` instead.
+
 #### Parents and Children
 
 Here's a parent / child pair doing some work:
