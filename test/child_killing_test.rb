@@ -19,7 +19,7 @@ describe "Resque::Worker" do
     end
   end
 
-  def start_worker(rescue_time, term_child, term_timeout = 1)
+  def start_worker(rescue_time, term_child, term_timeout = 1, term_child_signal: 'TERM')
     Resque.enqueue( LongRunningJob, 3, rescue_time )
 
     worker_pid = Kernel.fork do
@@ -29,6 +29,7 @@ describe "Resque::Worker" do
       worker = Resque::Worker.new(:long_running_job)
       worker.term_timeout = term_timeout
       worker.term_child = term_child
+      worker.term_child_signal = term_child_signal
 
       suppress_warnings do
         worker.work(0)
@@ -41,6 +42,8 @@ describe "Resque::Worker" do
     refute_nil start_status
     child_pid = start_status[1].to_i
     assert child_pid > 0, "worker child process not created"
+
+    yield child_pid if block_given?
 
     Process.kill('TERM', worker_pid)
     Process.waitpid(worker_pid)
@@ -85,6 +88,16 @@ describe "Resque::Worker" do
       # see if post-cleanup occurred. This should happen IFF the rescue_time is less than the term_timeout
       post_cleanup_occurred = Resque.redis.lpop( 'sigterm-test:ensure_block_executed' )
       assert !post_cleanup_occurred, 'post cleanup occurred. SIGKILL sent too late?'
+    end
+
+    it "sends the child term_child_signal and has it ignore SIGTERM" do
+      _worker_pid, child_pid, result = start_worker(0, true, term_child_signal: 'INT') do |pid|
+        2.times { Process.kill('TERM', pid) }
+        sleep 0.1
+      end
+      assert_exception_caught result
+      assert_includes result, 'SIGINT'
+      assert_child_not_running child_pid
     end
   end
 
