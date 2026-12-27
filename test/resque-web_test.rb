@@ -359,7 +359,7 @@ describe "Resque web" do
       with_failure_id_generation(false) { create_failure }
 
       get "/failed"
-      assert_includes last_response.body, "/failed/remove/0"
+      assert_includes CGI.unescapeHTML(last_response.body), "/failed/remove/0"
       refute_includes last_response.body, 'name="failure_id"'
     end
   end
