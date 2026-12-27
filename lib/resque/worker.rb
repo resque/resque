@@ -434,6 +434,9 @@ module Resque
     # USR2: Don't process any new jobs
     # CONT: Start processing jobs again after a USR2
     def register_signal_handlers
+      # Raises here, instead of in every child, if the signal can't be trapped
+      trap(term_child_signal, trap(term_child_signal, 'DEFAULT')) if term_child
+
       trap('TERM') { graceful_term ? shutdown : shutdown!  }
       trap('INT')  { shutdown!  }
 

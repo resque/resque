@@ -101,6 +101,20 @@ describe "Resque::Worker" do
     end
   end
 
+  it "doesn't start with a term_child_signal that can't be trapped" do
+    Resque.enqueue(LongRunningJob, 0)
+
+    %w[int KILL].each do |signal|
+      worker = Resque::Worker.new(:long_running_job)
+      worker.term_child = true
+      worker.term_child_signal = signal
+      worker.work(0)
+    end
+
+    assert_equal 1, Resque.size(:long_running_job)
+    assert_equal 0, Resque::Failure.count
+  end
+
   it "exits with Resque::TermException when using TERM_CHILD and not forking" do
     old_job_per_fork = ENV['FORK_PER_JOB']
     begin
