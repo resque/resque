@@ -1635,6 +1635,55 @@ describe "Resque::Worker" do
 
       assert_kind_of Process::Status, exception.process_status
     end
+
+    class ExitingJob
+      @queue = :jobs
+
+      def self.perform
+        exit!(3)
+      end
+
+      def self.on_failure_store_exception(exc, *args)
+        @@failure_exception = exc
+      end
+    end
+
+    it "fails a job when the child process exits before finishing it" do
+      Resque.enqueue(ExitingJob)
+      @worker.work(0)
+
+      exception = ExitingJob.send(:class_variable_get, :@@failure_exception)
+
+      assert_equal 1, Resque::Failure.count
+      assert_kind_of Resque::DirtyExit, exception
+      assert_match(/Child process exited before finishing the job pid \d+ exit 3/, exception.message)
+      assert_equal 3, exception.process_status.exitstatus
+    end
+
+    class JobWithExitingAtExitHook
+      @queue = :jobs
+
+      def self.perform
+        at_exit { exit!(3) }
+      end
+    end
+
+    it "does not fail a finished job when an at_exit hook changes the exit status" do
+      Resque.enqueue(JobWithExitingAtExitHook)
+      @worker.run_at_exit_hooks = true
+      @worker.work(0)
+
+      assert_equal 3, $?.exitstatus
+      assert_equal 0, Resque::Failure.count
+    end
+
+    it "fails a job that raises only once" do
+      Resque::Job.create(:jobs, BadJob)
+      @worker.work(0)
+
+      assert_equal 1, Resque::Failure.count
+      assert_equal 'RuntimeError', Resque::Failure.all['exception']
+    end
   end
 
 end
