@@ -973,8 +973,11 @@ module Resque
         @child = fork do
           reader.close
           unregister_signal_handlers if term_child
-          perform(job, &block)
-          writer.write('.')
+          perform(job) do |performed_job|
+            # The outcome is saved at this point, even if the block raises.
+            writer.write('.')
+            block.call(performed_job) if block
+          end
           exit! unless run_at_exit_hooks
         end
       rescue NotImplementedError
