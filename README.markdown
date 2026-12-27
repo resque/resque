@@ -184,6 +184,10 @@ workers. For example, send `USR2` to pause them and `CONT` to resume. On
 `TERM`, `INT` (Ctrl-C) or `QUIT`, the launcher forwards the signal and waits
 for the workers to exit.
 
+On POSIX, you can pause workers while they are starting up. Each worker
+applies the pause before picking up its first job. Ctrl-C also interrupts
+commands started by jobs, and Ctrl-Z suspends the workers with the launcher.
+
 #### Priorities and Queue Lists
 
 Resque doesn't support numeric priorities but instead uses the order

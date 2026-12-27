@@ -67,10 +67,8 @@ describe "rake tasks" do
       end
     end
 
-    it 'forwards pause and resume to both workers' do
-      with_workers do |launcher, events, workers|
-        Process.kill("USR2", launcher)
-        assert_equal workers, worker_events(events, "before_pause")
+    it 'defers a pause sent during setup until both workers can handle it' do
+      with_workers(pause: true) do |launcher, events, workers|
         Process.kill("CONT", launcher)
         assert_equal workers, worker_events(events, "after_pause")
         Process.kill("QUIT", launcher)
@@ -81,8 +79,15 @@ describe "rake tasks" do
       with_workers { |launcher| Process.kill("TERM", launcher) }
     end
 
-    it 'shuts down each worker once on a foreground interrupt' do
-      with_workers { |launcher| Process.kill("INT", -launcher) }
+    it 'interrupts job subprocesses and shuts down each worker once' do
+      skip unless Process.respond_to?(:fork)
+
+      with_workers do |launcher, events, _, expected|
+        2.times { Resque.enqueue_to(:test, "RunCommand") }
+        commands = worker_events(events, "command")
+        expected.concat(["interrupted"].product(commands))
+        Process.kill("INT", -launcher)
+      end
     end
 
     def worker_events(events, name)
@@ -93,7 +98,7 @@ describe "rake tasks" do
       end.sort
     end
 
-    def with_workers
+    def with_workers(pause: false)
       skip unless Process.respond_to?(:setpgid)
 
       Dir.mktmpdir do |dir|
@@ -102,8 +107,26 @@ describe "rake tasks" do
           require "resque/tasks"
           Resque.redis = "localhost:9736"
 
-          # Stop any remaining workers if the test closes the input pipe.
-          Resque.before_first_fork { Thread.new { STDIN.read; exit! } }
+          task "resque:setup" do
+            # Exit if the test closes the pipe, even during setup.
+            Thread.new { STDIN.read; exit! }
+            STDOUT.syswrite("setup #{Process.pid}\n")
+            sleep 0.01 until File.exist?("start")
+          end
+
+          class RunCommand
+            def self.perform
+              system(RbConfig.ruby, "-e", <<~'SCRIPT')
+                trap("INT") do
+                  STDOUT.syswrite("interrupted #{Process.pid}\n")
+                  exit!
+                end
+                STDOUT.syswrite("command #{Process.pid}\n")
+                STDIN.read
+              SCRIPT
+            end
+          end
+
           hooks = %i[before_first_fork before_pause after_pause shutdown
                      worker_exit]
           hooks.each do |hook|
@@ -117,15 +140,27 @@ describe "rake tasks" do
         opts = { chdir: dir, pgroup: true }
         Open3.popen2(env, "rake", "resque:workers", opts) do |_, io, launcher|
           Timeout.timeout(15) do
-            workers = worker_events(io, "before_first_fork")
+            workers = worker_events(io, "setup")
             assert_equal 2, workers.uniq.size
-            yield launcher.pid, io, workers
-            assert_predicate launcher.value, :success?
+            Process.kill("USR2", launcher.pid) if pause
+            File.write(File.join(dir, "start"), "")
+            hooks = ["before_first_fork"]
+            hooks << "before_pause" if pause
+            ready = hooks.product(workers)
+            received = Array.new(ready.size) { io.readline.split }
+            assert_equal ready.sort, received.sort
+
             expected = %w[shutdown worker_exit].product(workers)
+            yield launcher.pid, io, workers, expected
+            assert_predicate launcher.value, :success?
             assert_equal expected.sort, io.readlines.map(&:split).sort
           end
         ensure
-          Process.kill("KILL", -launcher.pid) if launcher.alive?
+          begin
+            Process.kill("KILL", -launcher.pid) if launcher.alive?
+          rescue Errno::ESRCH
+            # The launcher exited before the wait thread finished.
+          end
         end
       end
     end
