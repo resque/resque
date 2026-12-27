@@ -235,6 +235,11 @@ module Resque
     end
   end
 
+  # Set to true to pass `perform` a copy of the job's arguments. Without it, a
+  # job that modifies its arguments also changes what the failure record, a
+  # retry and the hooks that run after `perform` see.
+  attr_accessor :dup_job_args
+
   # The `before_first_fork` hook will be run in the **parent** process
   # only once, before forking to run the first job. Be careful- any
   # changes you make will be permanent for the lifespan of the

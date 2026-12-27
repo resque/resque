@@ -183,7 +183,7 @@ module Resque
 
         # Execute the job. Do it in an around_perform hook if available.
         if around_hooks.empty?
-          job.perform(*job_args)
+          job.perform(*perform_args(job_args))
           job_was_performed = true
         else
           # We want to nest all around_perform plugins, with the last one
@@ -196,7 +196,7 @@ module Resque
             else
               lambda do
                 job.send(hook, *job_args) do
-                  result = job.perform(*job_args)
+                  result = job.perform(*perform_args(job_args))
                   job_was_performed = true
                   result
                 end
@@ -327,6 +327,21 @@ module Resque
         raise RuntimeError.new(error_message)
       end
       raise e
+    end
+
+    private
+
+    def perform_args(job_args)
+      Resque.dup_job_args ? dup_value(job_args) : job_args
+    end
+
+    def dup_value(value)
+      case value
+      when Hash then value.transform_values { |v| dup_value(v) }
+      when Array then value.map { |v| dup_value(v) }
+      when String then value.dup
+      else value
+      end
     end
   end
 end
