@@ -262,8 +262,8 @@ module Resque
         if work_one_job(&block)
           interval = min_interval
         else
-          wait_out_redis_outage { state_change }
-          break if interval.zero? || shutdown?
+          state_change(wait_out_redis_outage { state })
+          break if interval.zero?
 
           interval = (interval + backoff_interval)
             .clamp(nil, max_interval)
@@ -272,6 +272,7 @@ module Resque
           wait_out_redis_outage do
             procline @cached_pause_value ? "Paused" : "Waiting for #{queues.join(',')}"
           end
+          break if shutdown?
           sleep interval
         end
       end
@@ -810,8 +811,7 @@ module Resque
       end
     end
 
-    def state_change
-      current_state = state
+    def state_change(current_state = state)
       if current_state != @last_state
         run_hook :queue_empty if current_state == :idle
         @last_state = current_state

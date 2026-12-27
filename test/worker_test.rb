@@ -821,6 +821,28 @@ describe "Resque::Worker" do
       refute Resque::Worker.exists?(@worker.id)
     end
 
+    it "shuts down without another sleep when told to while it is polling" do
+      sleeps = []
+      @worker.define_singleton_method(:sleep) { |delay| sleeps << delay; shutdown }
+      @worker.stubs(:reserve).returns(nil)
+      fail_calls_to(:queues, Redis::CannotConnectError.new)
+
+      Timeout.timeout(5) { @worker.work(60) }
+
+      assert_equal [1], sleeps
+    end
+
+    it "doesn't run queue_empty hooks again when one of them fails" do
+      runs = 0
+      Resque.queue_empty { runs += 1 }
+      Resque.queue_empty { raise Redis::CannotConnectError }
+      @worker.expects(:sleep).never
+
+      @worker.work(0)
+
+      assert_equal 1, runs
+    end
+
     it "doesn't retry once a job is reserved" do
       Resque::Job.create(:jobs, SomeJob, 20, '/tmp')
       @worker.expects(:working_on).once.raises(Redis::CannotConnectError)
