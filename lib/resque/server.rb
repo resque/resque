@@ -50,7 +50,7 @@ module Resque
       return unless params[:failure_id]
 
       failure = [Resque::Failure.all(index, 1, queue)].flatten.first
-      return if failure && failure['failure_id'] == params[:failure_id]
+      return if failure && failure['failure_id'].to_s == params[:failure_id]
 
       halt 409, 'The list of failed jobs has changed. Reload the page and try again.'
     end
