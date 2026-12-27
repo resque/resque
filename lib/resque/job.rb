@@ -337,7 +337,7 @@ module Resque
 
     def dup_value(value)
       case value
-      when Hash then value.transform_values { |v| dup_value(v) }
+      when Hash then value.dup.transform_values! { |v| dup_value(v) }
       when Array then value.map { |v| dup_value(v) }
       when String then value.dup
       else value
