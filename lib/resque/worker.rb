@@ -159,15 +159,16 @@ module Resque
     end
 
     # Daemonizes the worker if ENV['BACKGROUND'] is set and writes
-    # the process id to ENV['PIDFILE'] if set. Should only be called
-    # once per worker.
+    # the process id to ENV['PIDFILE'] if set. The file is removed when
+    # `work` returns. Should only be called once per worker.
     def prepare
       if ENV['BACKGROUND']
         Process.daemon(true)
       end
 
       if ENV['PIDFILE']
-        File.open(ENV['PIDFILE'], 'w') { |f| f << pid }
+        @pidfile = File.expand_path(ENV['PIDFILE'])
+        File.open(@pidfile, 'w') { |f| f << pid }
       end
 
       self.reconnect if ENV['BACKGROUND']
@@ -283,6 +284,8 @@ module Resque
       log_with_severity :error, exception.backtrace.join("\n")
       unregister_worker_on_exit(exception)
       run_hook :worker_exit
+    ensure
+      remove_pidfile
     end
 
     def work_one_job(job = nil, &block)
@@ -316,6 +319,16 @@ module Resque
       job.worker = self
       report_failed_job(job, exception)
       done_working
+    end
+
+    # Deletes the file written by `prepare`, unless another process has
+    # since written its own PID to it.
+    def remove_pidfile
+      return unless @pidfile && File.exist?(@pidfile)
+
+      File.delete(@pidfile) if File.read(@pidfile).to_i == Process.pid
+    rescue SystemCallError => e
+      log_with_severity :warn, "Failed to remove pidfile: #{e.message}"
     end
 
     # DEPRECATED. Processes a single job. If none is given, it will
