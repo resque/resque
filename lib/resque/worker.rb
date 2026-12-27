@@ -262,14 +262,16 @@ module Resque
         if work_one_job(&block)
           interval = min_interval
         else
-          state_change
-          break if interval.zero?
+          wait_out_redis_outage { state_change }
+          break if interval.zero? || shutdown?
 
           interval = (interval + backoff_interval)
             .clamp(nil, max_interval)
 
           log_with_severity :debug, "Sleeping for #{interval} seconds"
-          procline @cached_pause_value ? "Paused" : "Waiting for #{queues.join(',')}"
+          wait_out_redis_outage do
+            procline @cached_pause_value ? "Paused" : "Waiting for #{queues.join(',')}"
+          end
           sleep interval
         end
       end
@@ -285,8 +287,8 @@ module Resque
     end
 
     def work_one_job(job = nil, &block)
-      return false if paused?
-      return false unless job ||= reserve
+      job = wait_out_redis_outage { (job || reserve) unless paused? }
+      return false unless job
 
       working_on job
       procline "Processing #{job.queue} since #{Time.now.to_i} [#{job.payload_class_name}]"
@@ -378,6 +380,34 @@ module Resque
       log_with_severity :error, "Error reserving job: #{e.inspect}"
       log_with_severity :error, e.backtrace.join("\n")
       raise e
+    end
+
+    # Command errors Redis gives while it restarts or fails over.
+    REDIS_OUTAGE_ERRORS = /\A(LOADING|MASTERDOWN|READONLY)\b/
+
+    # Yields until Redis is available, or returns nil if the worker is told to
+    # shut down first. Only use this between jobs, as the block is retried.
+    def wait_out_redis_outage
+      tries = 0
+      begin
+        # Before the block, so a failure here can't lose a job it reserved
+        restore_registration if tries > 0
+        yield
+      rescue Redis::BaseConnectionError, Redis::CommandError => e
+        raise if e.is_a?(Redis::CommandError) && !e.message.match?(REDIS_OUTAGE_ERRORS)
+        return if shutdown?
+
+        delay = [tries += 1, 5].min
+        log_with_severity :error, "Lost Redis; retrying in #{delay}s: #{e.class}: #{e.message}"
+        sleep delay
+        shutdown? ? return : retry
+      end
+    end
+
+    # Another worker may have pruned this one while it couldn't heartbeat.
+    def restore_registration
+      heartbeat!
+      register_worker unless Worker.exists?(to_s)
     end
 
     # Reconnect to Redis to avoid sharing a connection with the parent,

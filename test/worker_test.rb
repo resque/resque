@@ -783,6 +783,63 @@ describe "Resque::Worker" do
     end
   end
 
+  describe "when Redis goes away between jobs" do
+    def fail_calls_to(method, *errors)
+      @worker.define_singleton_method(method) do
+        error = errors.shift
+        raise error if error
+        super()
+      end
+    end
+
+    it "waits with a growing delay, registers again and carries on" do
+      delays = []
+      @worker.define_singleton_method(:sleep) do |delay|
+        delays << delay
+        Resque.data_store.unregister_worker(self) { }
+      end
+      fail_calls_to(:paused?, *Array.new(6) { Redis::CannotConnectError.new })
+      fail_calls_to(:reserve, Redis::CommandError.new("LOADING Redis is loading the dataset in memory"))
+      registered = nil
+      Resque.before_fork { registered = Resque::Worker.exists?(@worker.id) && @worker.heartbeat }
+
+      @worker.work(0)
+
+      assert_equal [1, 2, 3, 4, 5, 5, 5], delays
+      assert registered
+      assert_equal 0, Resque.size(:jobs)
+      assert_equal 1, Resque::Stat[:processed]
+    end
+
+    it "still shuts down" do
+      @worker.define_singleton_method(:sleep) { |_| shutdown }
+      fail_calls_to(:paused?, Redis::CannotConnectError.new)
+
+      Timeout.timeout(5) { @worker.work(5) }
+
+      assert_equal 1, Resque.size(:jobs)
+      refute Resque::Worker.exists?(@worker.id)
+    end
+
+    it "doesn't retry once a job is reserved" do
+      Resque::Job.create(:jobs, SomeJob, 20, '/tmp')
+      @worker.expects(:working_on).once.raises(Redis::CannotConnectError)
+
+      @worker.work(0)
+
+      assert_equal 1, Resque.size(:jobs)
+    end
+
+    it "doesn't retry other command errors" do
+      fail_calls_to(:reserve, Redis::CommandError.new("WRONGTYPE Operation against a key"))
+      @worker.expects(:sleep).never
+
+      @worker.work(0)
+
+      assert_equal 1, Resque.size(:jobs)
+    end
+  end
+
   it "retrieve queues (includes colon) from worker_id" do
     worker = Resque::Worker.new("jobs", "foo:bar")
     worker.register_worker
