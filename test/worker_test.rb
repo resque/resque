@@ -919,6 +919,23 @@ describe "Resque::Worker" do
     workerA.start_heartbeat
   end
 
+  it "does not fork while a heartbeat is in progress" do
+    started = Queue.new
+    in_progress = false
+    @worker.define_singleton_method(:heartbeat!) do |*|
+      in_progress = true
+      started << true
+      sleep 0.2
+      in_progress = false
+    end
+    Resque.before_fork { started.pop }
+    Resque.after_fork { Resque.redis.set("in-progress-at-fork", in_progress.to_s) }
+
+    @worker.work(0)
+
+    assert_equal "false", Resque.redis.get("in-progress-at-fork")
+  end
+
   it "keeps the heartbeat thread running when a heartbeat fails" do
     workerA = Resque::Worker.new(:jobs)
     workerA.register_worker
