@@ -585,6 +585,19 @@ Resque.redis.namespace = "resque:GitHub"
 We recommend sticking this in your initializer somewhere after Redis
 is configured.
 
+#### Copying job arguments
+
+By default, a job that modifies its arguments (`options.delete('id')`, for
+example) also changes the arguments in its failure record, so a retry runs with
+the modified ones. To give `perform` its own copy instead:
+
+``` ruby
+# config/initializers/resque.rb
+Resque.dup_job_args = true
+```
+
+Changes made by `before_perform` and `around_perform` hooks still reach the job.
+
 #### Storing Statistics
  Resque allows to store count of processed and failed jobs.
 

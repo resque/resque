@@ -624,3 +624,62 @@ describe "Resque::Job all hooks" do
     end
   end
 end
+
+describe "Resque.dup_job_args" do
+  include PerformJob
+
+  module RecordArgs
+    def before_perform_change_args(options)
+      options['before'] = true
+    end
+
+    def after_perform_record_args(options)
+      options['seen_by'] = 'after_perform'
+    end
+
+    def on_failure_record_args(_exception, options)
+      options['seen_by'] = 'on_failure'
+    end
+  end
+
+  class ::ArgChangingJob
+    extend RecordArgs
+
+    def self.perform(options)
+      raise "before_perform change is missing" unless options['before']
+
+      options.delete('id')
+      options['tags'].first << '!'
+      raise options['error'] if options['error']
+    end
+  end
+
+  class ::ArgChangingJobWithAroundHook < ArgChangingJob
+    def self.around_perform_yield(_options)
+      yield
+    end
+  end
+
+  after { Resque.dup_job_args = nil }
+
+  it "keeps changes made by perform out of the hooks' arguments" do
+    Resque.dup_job_args = true
+
+    [ArgChangingJob, ArgChangingJobWithAroundHook].each do |job|
+      options = { 'id' => 1, 'tags' => ['a'.dup] }
+      perform_job(job, options)
+      assert_equal({ 'id' => 1, 'tags' => ['a'], 'before' => true, 'seen_by' => 'after_perform' }, options)
+
+      options = { 'id' => 1, 'tags' => ['a'.dup], 'error' => 'oh no' }
+      assert_raises(RuntimeError) { perform_job(job, options) }
+      assert_equal({ 'id' => 1, 'tags' => ['a'], 'error' => 'oh no', 'before' => true, 'seen_by' => 'on_failure' }, options)
+    end
+  end
+
+  it "is off by default" do
+    options = { 'id' => 1, 'tags' => ['a'.dup] }
+    perform_job(ArgChangingJob, options)
+
+    assert_equal({ 'tags' => ['a!'], 'before' => true, 'seen_by' => 'after_perform' }, options)
+  end
+end
