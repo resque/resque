@@ -1,3 +1,15 @@
+## 3.3.2
+
+### Changed
+
+* Minimum redis-namespace version is now 1.8.2, which keeps other threads' commands out of `multi` and `pipelined` blocks (#2014)
+
+### Fixed
+
+* Remove a failed job in one transaction, so an interrupted removal can't leave a blank entry in the failed queue (#2010)
+* Fix `NoMethodError` in `Resque::Stat.decr` and `Resque::Stat >>` (#2011)
+* Store the class name instead of the class in inline job payloads (#2013)
+
 ## 3.3.1
 
 ### Fixed
