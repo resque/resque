@@ -1012,8 +1012,13 @@ module Resque
     # A heartbeat may be holding a lock, such as the one around DNS lookups. A
     # child forked at that point would inherit it locked, with no thread left
     # to release it.
-    def fork_between_heartbeats(&block)
-      @heartbeat_lock.synchronize { fork(&block) }
+    def fork_between_heartbeats
+      @heartbeat_lock.synchronize do
+        fork do
+          @heartbeat_lock = Mutex.new
+          yield
+        end
+      end
     end
 
     def log_with_severity(severity, message)
