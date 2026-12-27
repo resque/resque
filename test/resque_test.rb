@@ -34,6 +34,19 @@ describe "Resque" do
     assert_equal 0, Resque.size(:default)
   end
 
+  it "connects to REDIS_URL when redis isn't configured" do
+    original_url = ENV['REDIS_URL']
+    begin
+      ENV['REDIS_URL'] = 'redis://redis.example.com:7000/3'
+      Resque.instance_variable_set(:@data_store, nil)
+
+      assert_includes Resque.redis_id, 'redis://redis.example.com:7000/3'
+      assert_equal :resque, Resque.redis.namespace
+    ensure
+      ENV['REDIS_URL'] = original_url
+    end
+  end
+
   it "forwards keyword arguments to redis" do
     Resque.redis.zadd("scores", [[1, "one"], [2, "two"]])
 
