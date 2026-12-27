@@ -664,13 +664,17 @@ module Resque
   end
 
   def enqueue_active_job(queue, klass, *args, **kwargs)
-    unless %w[resque inline test].include?(klass.queue_adapter_name)
-      raise NoQueueError, "#{klass} uses Active Job's #{klass.queue_adapter_name} adapter. " \
+    # Not `queue_adapter_name`, which Active Job's test helper leaves unchanged
+    adapter = klass.queue_adapter.class.name.to_s.split('::').last
+    unless %w[ResqueAdapter InlineAdapter TestAdapter].include?(adapter)
+      raise NoQueueError, "#{klass} uses Active Job's #{adapter}. " \
                           "Set its queue_adapter to :resque to enqueue it with Resque."
     end
 
     job = klass.new(*args, **kwargs)
-    enqueued = job.enqueue(queue ? { :queue => queue } : {})
+    # Not `enqueue(queue: queue)`, which would add the `queue_name_prefix`
+    job.queue_name = queue.to_s if queue
+    enqueued = job.enqueue
     raise job.enqueue_error if job.enqueue_error
 
     enqueued ? true : nil
