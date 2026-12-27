@@ -1658,6 +1658,28 @@ describe "Resque::Worker" do
       assert_kind_of Resque::DirtyExit, exception
       assert_match(/Child process exited before finishing the job pid \d+ exit 3/, exception.message)
       assert_equal 3, exception.process_status.exitstatus
+      assert_equal 1, Resque::Stat[:failed]
+    end
+
+    class ExitingJobWithFailingHook
+      @queue = :jobs
+
+      def self.perform
+        exit!(3)
+      end
+
+      def self.on_failure_raise(_exc, *_args)
+        raise 'failure hook'
+      end
+    end
+
+    it "continues after the failure hook of an exited job raises" do
+      Resque.enqueue(ExitingJobWithFailingHook)
+      Resque::Job.create(:jobs, GoodJob, 'x')
+      @worker.work(0)
+
+      assert_equal 1, Resque::Failure.count
+      assert_equal 0, Resque.size(:jobs)
     end
 
     class JobWithExitingAtExitHook
@@ -1674,6 +1696,23 @@ describe "Resque::Worker" do
       @worker.work(0)
 
       assert_equal 3, $?.exitstatus
+      assert_equal 0, Resque::Failure.count
+    end
+
+    class JobWithKillingAtExitHook
+      @queue = :jobs
+
+      def self.perform
+        at_exit { Process.kill('KILL', Process.pid) }
+      end
+    end
+
+    it "does not fail a finished job when the child process is killed in an at_exit hook" do
+      Resque.enqueue(JobWithKillingAtExitHook)
+      @worker.run_at_exit_hooks = true
+      @worker.work(0)
+
+      assert_predicate $?, :signaled?
       assert_equal 0, Resque::Failure.count
     end
 

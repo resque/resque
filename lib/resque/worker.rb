@@ -994,10 +994,11 @@ module Resque
         nil
       end
 
-      if $?.signaled?
-        job.fail(DirtyExit.new("Child process received unhandled signal #{$?}", $?))
-      elsif !$?.success? && !reader.read_nonblock(1, exception: false).is_a?(String)
-        job.fail(DirtyExit.new("Child process exited before finishing the job #{$?}", $?))
+      finished = reader.read_nonblock(1, exception: false).is_a?(String)
+      if !finished && $?.signaled?
+        report_failed_job(job, DirtyExit.new("Child process received unhandled signal #{$?}", $?))
+      elsif !finished && !$?.success?
+        report_failed_job(job, DirtyExit.new("Child process exited before finishing the job #{$?}", $?))
       end
       @child = nil
     ensure
