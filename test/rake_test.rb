@@ -157,6 +157,7 @@ describe "rake tasks" do
         # Rake reports the expected SIGTERM during blocked setup on stderr.
         opts[:err] = File::NULL unless start
         Open3.popen2(env, "rake", "resque:workers", opts) do |_, io, launcher|
+          workers = []
           Timeout.timeout(15) do
             workers = worker_events(io, "setup")
             assert_equal 2, workers.uniq.size
@@ -187,10 +188,13 @@ describe "rake tasks" do
             assert_equal expected.sort, io.readlines.map(&:split).sort
           end
         ensure
-          begin
-            Process.kill("KILL", -launcher.pid) if launcher.alive?
-          rescue Errno::ESRCH
-            # The launcher exited before the wait thread finished.
+          if launcher.alive?
+            # Stopped workers can't detect EOF on stdin until resumed.
+            [*workers, launcher.pid].each do |pid|
+              Process.kill("KILL", -Integer(pid))
+            rescue Errno::ESRCH
+              # This process group already exited.
+            end
           end
         end
       end
