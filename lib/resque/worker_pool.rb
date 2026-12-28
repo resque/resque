@@ -127,12 +127,13 @@ module Resque
       # INT and TERM must work even when application setup is stuck.
       terminal = signal == "INT" || stopping || resuming
       @workers.each do |pid, startup|
-        if startup && !terminal && signal != "TERM"
+        if startup && %w[QUIT USR1 USR2 CONT].include?(signal)
           (@pending[pid] ||= []) << signal
-        else
-          # Terminal signals also reach external commands run by a job.
-          Process.kill(signal, GROUPS && terminal ? -pid : pid)
+          # Wake a stopped group now, but keep CONT behind any queued USR2.
+          next unless resuming
         end
+        # Terminal signals also reach external commands run by a job.
+        Process.kill(signal, GROUPS && terminal ? -pid : pid)
       rescue Errno::ESRCH
         # The worker exited before we reaped it.
       end

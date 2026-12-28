@@ -743,7 +743,8 @@ Resque workers respond to a few different signals:
 * `TERM` / `INT` - Immediately kill child then exit
 * `USR1` - Immediately kill child but don't exit
 * `USR2` - Don't start to process any new jobs
-* `CONT` - Start to process new jobs again after a USR2
+* `CONT` - Start to process new jobs again after a USR2. The
+  `after_pause` hook runs when the worker resumes from a pause.
 
 If you want to gracefully shutdown a Resque worker, use `QUIT`.
 

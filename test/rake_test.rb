@@ -75,6 +75,10 @@ describe "rake tasks" do
       end
     end
 
+    it 'resumes a pending pause when brought to the foreground during setup' do
+      with_workers(pause: :suspend) { |pid| Process.kill("QUIT", pid) }
+    end
+
     it 'waits for both workers and exits successfully on TERM' do
       with_workers { |launcher| Process.kill("TERM", launcher) }
     end
@@ -111,12 +115,19 @@ describe "rake tasks" do
           require "resque/tasks"
           Resque.redis = "localhost:9736"
 
-          task "resque:setup" do
-            # Exit if the test closes the pipe, even during setup.
-            Thread.new { STDIN.read; exit! }
+          def wait_for_start
             STDOUT.syswrite("setup #{Process.pid}\n")
             sleep 0.01 until File.exist?("start")
           end
+
+          task "resque:setup" do
+            # Exit if the test closes the pipe, even during setup.
+            Thread.new { STDIN.read; exit! }
+            wait_for_start unless ENV["WAIT_IN_HOOK"]
+          end
+
+          # Exercise a terminal resume with signal handlers already installed.
+          Resque.before_first_fork { wait_for_start } if ENV["WAIT_IN_HOOK"]
 
           class RunCommand
             def self.perform
@@ -141,6 +152,7 @@ describe "rake tasks" do
         RAKE
 
         env = { "COUNT" => "2", "QUEUE" => "test", "INTERVAL" => "0.05" }
+        env["WAIT_IN_HOOK"] = "1" if pause == :suspend
         opts = { chdir: dir, pgroup: true }
         # Rake reports the expected SIGTERM during blocked setup on stderr.
         opts[:err] = File::NULL unless start
@@ -151,12 +163,22 @@ describe "rake tasks" do
             expected = []
             if start
               Process.kill("USR2", launcher.pid) if pause
+              if pause == :suspend
+                Process.kill("TSTP", launcher.pid)
+                _, status = Process.waitpid2(launcher.pid, Process::WUNTRACED)
+                assert_predicate status, :stopped?
+                Process.kill("CONT", launcher.pid)
+              end
               File.write(File.join(dir, "start"), "")
               hooks = ["before_first_fork"]
               hooks << "before_pause" if pause
-              ready = hooks.product(workers)
-              received = Array.new(ready.size) { io.readline.split }
-              assert_equal ready.sort, received.sort
+              hooks << "after_pause" if pause == :suspend
+              received = Array.new(hooks.size * workers.size) do
+                io.readline.split
+              end
+              workers.each do |pid|
+                assert_equal hooks, received.filter_map { |h, p| h if p == pid }
+              end
 
               expected = %w[shutdown worker_exit].product(workers)
             end
