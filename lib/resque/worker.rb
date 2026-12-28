@@ -244,6 +244,7 @@ module Resque
     #
     # Also accepts a block which will be passed the job as soon as it
     # has completed processing. Useful for testing.
+    # On shutdown, worker_exit hooks run even when Redis is unavailable.
     def work(interval = 5.0,
              min_interval: nil,     # defaults to interval
              max_interval: nil,     # defaults to interval
@@ -274,13 +275,13 @@ module Resque
         end
       end
 
-      unregister_worker
+      unregister_worker_on_exit
       run_hook :worker_exit
     rescue Exception => exception
       return if exception.class == SystemExit && !@child && run_at_exit_hooks
       log_with_severity :error, "Failed to start worker : #{exception.inspect}"
       log_with_severity :error, exception.backtrace.join("\n")
-      unregister_worker(exception)
+      unregister_worker_on_exit(exception)
       run_hook :worker_exit
     end
 
@@ -723,6 +724,17 @@ module Resque
         @heartbeat_thread.join
       end
     end
+
+    # Finish local shutdown even if Redis cannot remove the worker record.
+    def unregister_worker_on_exit(*args)
+      unregister_worker(*args)
+    rescue Redis::BaseConnectionError => error
+      raise unless shutdown?
+
+      kill_background_threads
+      log_with_severity :warn, "Could not unregister worker: #{error.message}"
+    end
+    private :unregister_worker_on_exit
 
     # Unregisters ourself as a worker. Useful when shutting down.
     def unregister_worker(exception = nil)
