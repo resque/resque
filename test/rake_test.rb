@@ -79,6 +79,10 @@ describe "rake tasks" do
       with_workers { |launcher| Process.kill("TERM", launcher) }
     end
 
+    it 'stops workers on TERM even when application setup is blocked' do
+      with_workers(start: false) { |launcher| Process.kill("TERM", launcher) }
+    end
+
     it 'interrupts job subprocesses and shuts down each worker once' do
       skip unless Process.respond_to?(:fork)
 
@@ -98,7 +102,7 @@ describe "rake tasks" do
       end.sort
     end
 
-    def with_workers(pause: false)
+    def with_workers(start: true, pause: false)
       skip unless Process.respond_to?(:setpgid)
 
       Dir.mktmpdir do |dir|
@@ -138,19 +142,24 @@ describe "rake tasks" do
 
         env = { "COUNT" => "2", "QUEUE" => "test", "INTERVAL" => "0.05" }
         opts = { chdir: dir, pgroup: true }
+        # Rake reports the expected SIGTERM during blocked setup on stderr.
+        opts[:err] = File::NULL unless start
         Open3.popen2(env, "rake", "resque:workers", opts) do |_, io, launcher|
           Timeout.timeout(15) do
             workers = worker_events(io, "setup")
             assert_equal 2, workers.uniq.size
-            Process.kill("USR2", launcher.pid) if pause
-            File.write(File.join(dir, "start"), "")
-            hooks = ["before_first_fork"]
-            hooks << "before_pause" if pause
-            ready = hooks.product(workers)
-            received = Array.new(ready.size) { io.readline.split }
-            assert_equal ready.sort, received.sort
+            expected = []
+            if start
+              Process.kill("USR2", launcher.pid) if pause
+              File.write(File.join(dir, "start"), "")
+              hooks = ["before_first_fork"]
+              hooks << "before_pause" if pause
+              ready = hooks.product(workers)
+              received = Array.new(ready.size) { io.readline.split }
+              assert_equal ready.sort, received.sort
 
-            expected = %w[shutdown worker_exit].product(workers)
+              expected = %w[shutdown worker_exit].product(workers)
+            end
             yield launcher.pid, io, workers, expected
             assert_predicate launcher.value, :success?
             assert_equal expected.sort, io.readlines.map(&:split).sort

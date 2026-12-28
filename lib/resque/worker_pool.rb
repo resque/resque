@@ -10,6 +10,9 @@ module Resque
     def self.on_startup
       return unless (fd = ENV.delete(STARTUP_FD))
 
+      # A daemon outlives the process the launcher waits for.
+      return IO.for_fd(Integer(fd)).close if ENV["BACKGROUND"]
+
       # Only the worker should run its shutdown hooks on a group interrupt.
       Resque.after_fork.unshift(proc do
         Signal.trap("INT", "DEFAULT")
@@ -18,8 +21,11 @@ module Resque
       Resque.before_first_fork do
         # Handlers are installed. Apply queued signals before reserving work.
         IO.open(Integer(fd), "r+") do |io|
-          io.syswrite(".")
-          io.each_line(chomp: true) do |signal|
+          loop do
+            io.syswrite(".")
+            signal = io.gets(chomp: true)
+            break unless signal
+
             Process.kill(signal, Process.pid) if SIGNALS.include?(signal)
           end
         end
@@ -29,6 +35,7 @@ module Resque
     def initialize
       @workers = {}
       @signals = []
+      @pending = {}
     end
 
     def run(count)
@@ -90,14 +97,21 @@ module Resque
         # worker and delivering its signal from another thread.
         @workers.delete_if do |pid, startup|
           if Process.waitpid(pid, Process::WNOHANG)
+            @pending.delete(pid)
             startup&.close
             true
           elsif startup && ready.include?(startup)
             begin
-              startup.getbyte
-            rescue Errno::ECONNRESET
-              # The worker exited with queued signals still unread.
+              # Reply to one request at a time. The worker acknowledges
+              # each signal before we switch to direct delivery.
+              if startup.getbyte && (signal = @pending[pid]&.shift)
+                startup.puts(signal)
+                next
+              end
+            rescue Errno::EPIPE, Errno::ECONNRESET
+              # The worker exited during startup.
             end
+            @pending.delete(pid)
             startup.close
             @workers[pid] = nil
           end
@@ -110,16 +124,16 @@ module Resque
 
       stopping = signal == "TSTP"
       resuming = signal == "CONT" && @suspended
-      # Ctrl-C must work even when application setup is stuck.
+      # INT and TERM must work even when application setup is stuck.
       terminal = signal == "INT" || stopping || resuming
       @workers.each do |pid, startup|
-        if startup && !terminal
-          startup.puts(signal)
+        if startup && !terminal && signal != "TERM"
+          (@pending[pid] ||= []) << signal
         else
           # Terminal signals also reach external commands run by a job.
           Process.kill(signal, GROUPS && terminal ? -pid : pid)
         end
-      rescue Errno::ESRCH, Errno::EPIPE, Errno::ECONNRESET
+      rescue Errno::ESRCH
         # The worker exited before we reaped it.
       end
 
