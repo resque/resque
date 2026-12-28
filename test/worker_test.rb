@@ -1223,6 +1223,18 @@ describe "Resque::Worker" do
       workerA.work(0)
       assert $WORKER_EXIT_CALLED
     end
+
+    it "runs the worker exit hook once if Redis is down during shutdown" do
+      exit_calls = 0
+      Resque.worker_exit { exit_calls += 1 }
+      worker = Resque::Worker.new(:jobs)
+      worker.shutdown
+      worker.expects(:processing).once.raises(Redis::CannotConnectError)
+
+      worker.work(0)
+
+      assert_equal 1, exit_calls
+    end
   end
 
   describe "Resque::Job shutdown" do
