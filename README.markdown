@@ -786,6 +786,9 @@ the worker tells it to (see [Signals](#signals)). `RESQUE_PRE_SHUTDOWN_TIMEOUT` 
 `RESQUE_TERM_TIMEOUT` must be lower than the
 [heroku dyno timeout](https://devcenter.heroku.com/articles/limits#exit-timeout).
 
+If your jobs call `Resque.heroku_will_terminate?`, keep using the
+[`resque-heroku-signals`](https://github.com/resque/resque-heroku-signals) gem, which provides it.
+
 #### Pausing all workers
 
 Workers will not process pending jobs if the Redis key `pause-all-workers` is set with the string value "true".
