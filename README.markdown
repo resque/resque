@@ -278,6 +278,10 @@ your queue.
 
 ![The Front End](https://camo.githubusercontent.com/64d150a243987ffbc33f588bd6d7722a0bb8d69a/687474703a2f2f7475746f7269616c732e6a756d7073746172746c61622e636f6d2f696d616765732f7265737175655f6f766572766965772e706e67)
 
+On a pending queue page, Delete removes all copies of the selected job
+with the exact same stored JSON. Jobs with different JSON formatting
+remain in the queue.
+
 #### Standalone
 
 If you've installed Resque as a gem running the front end standalone is easy:
