@@ -19,6 +19,16 @@ describe "Resque::Failure::RedisMultiQueue" do
     Resque::Failure::RedisMultiQueue.all # should not raise an error
   end
 
+  it '.count reads the queue names only once for a total' do
+    backend = Resque::Failure::RedisMultiQueue
+    @redis_backend.save
+    backend.new(exception, worker, 'other', payload).save
+    names = backend.queues
+    backend.expects(:queues).once.returns(names)
+
+    assert_equal 2, backend.count
+  end
+
   it '.each iterates correctly (does nothing) for no failures' do
     assert_equal 0, Resque::Failure::RedisMultiQueue.count
     Resque::Failure::RedisMultiQueue.each do |id, item|
