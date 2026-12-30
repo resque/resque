@@ -1,6 +1,7 @@
 require 'test_helper'
 require 'rack/test'
 require 'resque/server'
+require 'resque/failure/redis_multi_queue'
 
 describe "Resque web" do
   include Rack::Test::Methods
@@ -16,6 +17,22 @@ describe "Resque web" do
   def create_failure
     Resque::Failure.create(exception: StandardError.new('boom'), worker: Resque::Worker.new(:jobs),
                            queue: 'jobs', payload: { 'class' => 'SomeJob', 'args' => [] })
+  end
+
+  it "reports failures across queues in the stats feed" do
+    with_failure_backend Resque::Failure::RedisMultiQueue do
+      %w[mail jobs].each do |queue|
+        Resque::Failure.create(
+          exception: StandardError.new("boom"),
+          worker: Resque::Worker.new(queue),
+          queue: queue, payload: { "class" => "SomeJob", "args" => [] }
+        )
+      end
+
+      assert_equal 2, Resque::Failure.count
+      get "/stats.txt"
+      assert_includes last_response.body.lines.map(&:chomp), "resque.failed+=2"
+    end
   end
 
   it "shows full queue names with colons on both worker pages" do

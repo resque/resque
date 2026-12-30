@@ -589,6 +589,7 @@ module Resque
   #
 
   # Returns a hash, similar to redis-rb's #info, of interesting stats.
+  # The :failed count comes from the configured failure backend.
   def info
     return {
       :pending   => queue_sizes.inject(0) { |sum, (_queue_name, queue_size)| sum + queue_size },
@@ -596,7 +597,7 @@ module Resque
       :queues    => queues.size,
       :workers   => workers.size.to_i,
       :working   => working.size,
-      :failed    => data_store.num_failed,
+      :failed    => Failure.count,
       :servers   => [redis_id],
       :environment  => ENV['RAILS_ENV'] || ENV['RACK_ENV'] || 'development'
     }
