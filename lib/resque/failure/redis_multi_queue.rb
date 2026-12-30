@@ -39,9 +39,7 @@ module Resque
             data_store.num_failed(queue).to_i
           end
         else
-          total = 0
-          queues.each { |q| total += count(q) }
-          total
+          queues.sum { |q| data_store.num_failed(q).to_i }
         end
       end
 
