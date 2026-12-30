@@ -1,3 +1,11 @@
+## Unreleased
+
+### Fixed
+
+* Honor `Resque.enqueue_front = true` again (#2035). If you already set this
+  option, new jobs will now go ahead of waiting jobs. Leave it unset or set
+  it to `false` to keep first-in, first-out ordering.
+
 ## 3.3.2
 
 ### Changed

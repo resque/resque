@@ -108,7 +108,11 @@ module Resque
       def push_to_queue(queue,encoded_item)
         @redis.pipelined do |piped|
           watch_queue(queue, redis: piped)
-          piped.rpush redis_key_for_queue(queue), encoded_item
+          if Resque.enqueue_front
+            piped.lpush redis_key_for_queue(queue), encoded_item
+          else
+            piped.rpush redis_key_for_queue(queue), encoded_item
+          end
         end
       end
 
