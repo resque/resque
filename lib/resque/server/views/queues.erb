@@ -13,13 +13,16 @@
       <th>Args</th>
       <th>&nbsp;</th>
     </tr>
-    <% for job in (jobs = resque.peek(current_queue, start, 20)) %>
+    <% jobs = resque.data_store.peek_in_queue(current_queue, start, 20) %>
+    <% jobs.each do |payload| %>
+      <% job = resque.decode(payload) %>
     <tr>
       <td class='class'><%= partial :job_class, :job => job %></td>
       <td class='args'><%=h job['args'].inspect %></td>
       <td class='remove-job'>
         <form method="POST" action="<%= h u("/queues/#{current_queue}/remove-job") %>">
-          <input type="hidden" name="payload" value="<%= h Resque.encode(job) %>" />
+          <input type="hidden" name="payload64"
+                 value="<%= h Base64.strict_encode64(payload) %>" />
           <input type="submit" name="" value="Delete" class="confirmSubmission" />
         </form>
       </td>

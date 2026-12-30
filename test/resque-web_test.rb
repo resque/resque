@@ -143,6 +143,42 @@ describe "Resque web" do
       Resque.encode('class' => klass, 'args' => args)
     end
 
+    def delete_last_job
+      get "/queues/jobs"
+      field = /name="(payload(?:64)?)"\s+value="([^"]*)"/
+      fields = last_response.body.scan(field)
+      name, value = fields.last
+      # Browsers normalize line breaks when submitting form fields.
+      value = CGI.unescapeHTML(value).gsub(/\r\n?|\n/, "\r\n")
+      post "/queues/jobs/remove-job", name => value
+      assert last_response.redirect?
+    end
+
+    it "removes only the selected encoding of the same job" do
+      raw = '{"class": "SomeJob", "args": [20, "/tmp"]}'
+      Resque.data_store.push_to_queue(:jobs, raw)
+      delete_last_job
+
+      remaining = Resque.data_store.peek_in_queue(:jobs, 0, 20)
+      assert_equal 4, remaining.size
+      refute_includes remaining, raw
+      assert_includes remaining, payload_for('SomeJob', 20, '/tmp')
+    end
+
+    it "removes a multiline job without normalizing its line breaks" do
+      raw = %Q({\n  "class": "MailJob",\n  "args": []\n})
+      Resque.data_store.push_to_queue(:jobs, raw)
+      delete_last_job
+
+      assert_equal 4, Resque.size(:jobs)
+    end
+
+    it "rejects malformed encoded payloads" do
+      post "/queues/jobs/remove-job", :payload64 => "not base64"
+      assert_equal 400, last_response.status
+      assert_equal 4, Resque.size(:jobs)
+    end
+
     it "removes only the job whose payload was submitted" do
       post "/queues/jobs/remove-job", :payload => payload_for('SomeJob', 20, '/tmp')
 

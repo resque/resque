@@ -1,3 +1,4 @@
+require 'base64'
 require 'sinatra/base'
 require 'tilt/erb'
 require 'resque'
@@ -89,13 +90,15 @@ module Resque
     end
 
     post "/queues/:id/remove-job" do
-      halt 400, 'Missing job payload' if params[:payload].to_s.empty?
-
       begin
-        # Round-tripped so the value removed is encoded exactly the way the
-        # queue holds it, whatever the form sent.
-        payload = Resque.encode(Resque.decode(params[:payload]))
-      rescue Resque::Helpers::DecodeException
+        # Older forms send plain JSON. Keep the exact bytes for Redis LREM.
+        payload = params[:payload]
+        if params.key?(:payload64)
+          payload = Base64.strict_decode64(params[:payload64].to_s)
+        end
+        halt 400, 'Missing job payload' if payload.to_s.empty?
+        Resque.decode(payload)
+      rescue ArgumentError, Resque::Helpers::DecodeException
         halt 400, 'Invalid job payload'
       end
 
