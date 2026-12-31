@@ -48,6 +48,9 @@ module Resque
       response["Cache-Control"] = "max-age=0, private, must-revalidate"
       begin
         erb page.to_sym, {:layout => layout}, :resque => Resque
+      rescue ::Redis::CannotConnectError
+        status 503
+        erb :error, {:layout => false}, :error => "Can't connect to Redis!"
       rescue Errno::ECONNREFUSED
         erb :error, {:layout => false}, :error => "Can't connect to Redis! (#{Resque.redis_id})"
       end

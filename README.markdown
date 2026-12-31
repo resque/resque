@@ -314,6 +314,9 @@ or set the Redis connection string if you need to do something like select a dif
 
     $ resque-web -p 8282 -r localhost:6379:2
 
+If redis-rb cannot connect while rendering the overview, resque-web
+returns HTTP 503 with a "Can't connect to Redis!" message.
+
 #### Passenger
 
 Using Passenger? Resque ships with a `config.ru` you can use. See

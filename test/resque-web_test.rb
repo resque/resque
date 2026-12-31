@@ -30,6 +30,17 @@ describe "Resque web" do
     end
   end
 
+  it "shows the outage page when Redis is unavailable" do
+    Resque.stubs(:queues).raises(::Redis::CannotConnectError)
+
+    ["/overview", "/overview.poll"].each do |path|
+      get path
+      assert_equal 503, last_response.status, path
+      assert_includes CGI.unescapeHTML(last_response.body),
+                      "Can't connect to Redis!"
+    end
+  end
+
   # Root path test
   describe "on GET to /" do
     before { get "/" }
