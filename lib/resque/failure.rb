@@ -122,6 +122,27 @@ module Resque
       backend.requeue(id, queue)
     end
 
+    # Requeues a failure only if it has not been retried before.
+    # The Redis backends claim the failure atomically so that concurrent
+    # retries enqueue the job only once. Returns :conflict if the failure
+    # changed or was removed before it could be retried.
+    #
+    # Custom backends can implement requeue_once; otherwise this checks
+    # retried_at and calls their requeue method.
+    def self.requeue_once(id, queue = nil)
+      if backend.respond_to?(:requeue_once)
+        return backend.requeue_once(id, queue)
+      end
+      custom_requeue_once(id, queue)
+    end
+
+    # Fallback for custom failure backends.
+    def self.custom_requeue_once(id, queue = nil)
+      item = all(id, 1, queue)
+      return if item.is_a?(Hash) && item['retried_at']
+      requeue(id, queue)
+    end
+
     def self.remove(id, queue = nil)
       backend.remove(id, queue)
     end
