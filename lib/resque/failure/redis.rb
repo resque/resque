@@ -1,3 +1,5 @@
+require 'resque/failure/claim_once'
+
 module Resque
   module Failure
     # A Failure backend that stores exceptions in Redis. Very simple but
@@ -83,6 +85,25 @@ module Resque
         item['retried_at'] = UTF8Util.clean(Time.now.strftime("%Y/%m/%d %H:%M:%S %Z"))
         data_store.update_item_in_failed_queue(id,Resque.encode(item))
         Job.create(item['queue'], item['payload']['class'], *item['payload']['args'])
+      end
+
+      # Requeues the failure only if it has not already been retried.
+      # Returns :conflict if the stored failure changed during the retry.
+      def self.requeue_once(id, queue = nil)
+        # Preserve the behavior of subclasses that customize requeue.
+        unless method(:requeue).owner == Failure::Redis.singleton_class
+          item = all(id)
+          return if item && item['retried_at']
+          return requeue(id, queue)
+        end
+
+        check_queue(queue)
+        unless data_store.is_a?(Resque::DataStore)
+          item = all(id)
+          return if item && item['retried_at']
+          return requeue(id, queue)
+        end
+        ClaimOnce.claim(data_store, id, :failed)
       end
 
       def self.remove(id, queue = nil)

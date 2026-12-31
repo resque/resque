@@ -43,6 +43,14 @@ module Resque
       end
     end
 
+    # Retries a failed job once, matching the Retry button in the web UI.
+    def requeue_failure_once(index, queue = nil)
+      result = Resque::Failure.requeue_once(index, queue)
+      if result == :conflict
+        halt 409, "The list of failed jobs has changed. Reload the page."
+      end
+    end
+
     def show(page, layout = true)
       response["Cache-Control"] = "max-age=0, private, must-revalidate"
       begin
@@ -145,7 +153,7 @@ module Resque
     end
 
     post "/failed/requeue/:index/?" do
-      Resque::Failure.requeue(params[:index])
+      requeue_failure_once(params[:index])
       if request.xhr?
         return Resque::Failure.all(params[:index])['retried_at']
       else
@@ -154,7 +162,7 @@ module Resque
     end
 
     post "/failed/:queue/requeue/:index/?" do
-      Resque::Failure.requeue(params[:index], params[:queue])
+      requeue_failure_once(params[:index], params[:queue])
       if request.xhr?
         return Resque::Failure.all(params[:index],1,params[:queue])['retried_at']
       else

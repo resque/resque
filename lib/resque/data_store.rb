@@ -32,6 +32,8 @@ module Resque
                                           :push_to_failed_queue,
                                           :clear_failed_queue,
                                           :update_item_in_failed_queue,
+                                          :get_item_from_failed_queue,
+                                          :replace_item_in_failed_queue,
                                           :remove_from_failed_queue
     def_delegators :@workers, :worker_ids,
                               :workers_map,
@@ -207,6 +209,30 @@ module Resque
 
       def update_item_in_failed_queue(index_in_failed_queue,new_item_data,failed_queue_name=:failed)
         @redis.lset(failed_queue_name, index_in_failed_queue, new_item_data)
+      end
+
+      COMPARE_AND_REPLACE = <<~LUA.freeze
+        local current = redis.call('LINDEX', KEYS[1], ARGV[1])
+        if not current or current ~= ARGV[2] then
+          return 0
+        end
+        redis.call('LSET', KEYS[1], ARGV[1], ARGV[3])
+        return 1
+      LUA
+
+      # Returns the encoded failure at the given index, or nil.
+      def get_item_from_failed_queue(index, failed_queue_name = :failed)
+        @redis.lindex(failed_queue_name, index)
+      end
+
+      # Replaces a failure only if it still contains the expected data.
+      # Returns true if the entry was replaced.
+      def replace_item_in_failed_queue(index, old_data, new_data,
+                                       failed_queue_name = :failed)
+        result = @redis.eval(COMPARE_AND_REPLACE,
+                             :keys => [failed_queue_name],
+                             :argv => [index.to_s, old_data, new_data])
+        result == 1
       end
 
       def remove_from_failed_queue(index_in_failed_queue,failed_queue_name=nil)

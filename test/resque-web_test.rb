@@ -260,6 +260,94 @@ describe "Resque web" do
       assert_equal 1, Resque.size(:jobs)
     end
 
+    it "does not retry the same failed job twice" do
+      xhr = { 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest' }
+      ["/failed", "/failed/failed"].each do |path|
+        Resque.remove_queue(:jobs)
+        Resque::Failure.clear
+        create_failure
+
+        post "#{path}/requeue/0", {}, xhr
+        retried_at = last_response.body
+        assert_equal 1, Resque.size(:jobs)
+
+        begin
+          Time.fake_time = Time.now + 60
+          post "#{path}/requeue/0", {}, xhr
+          assert_equal retried_at, last_response.body
+          assert_equal 1, Resque.size(:jobs)
+
+          post "#{path}/requeue/0"
+          assert_equal 302, last_response.status
+          assert_equal 1, Resque.size(:jobs)
+        ensure
+          Time.fake_time = nil
+        end
+      end
+    end
+
+    it "does not retry the same multi-queue failed job twice" do
+      require 'resque/failure/redis_multi_queue'
+      with_failure_backend Resque::Failure::RedisMultiQueue do
+        Resque::Failure.clear
+        create_failure
+
+        post "/failed/jobs_failed/requeue/0"
+        post "/failed/jobs_failed/requeue/0"
+
+        assert_equal 302, last_response.status
+        assert_equal 1, Resque.size(:jobs)
+        assert Resque::Failure.all(0, 1, "jobs_failed")['retried_at']
+      end
+    end
+
+    def post_with_interrupted_retry(path)
+      store = Resque.data_store
+      original = store.method(:replace_item_in_failed_queue)
+      active = true
+      interrupt = proc { yield }
+      store.define_singleton_method(:replace_item_in_failed_queue) do |*args|
+        if active
+          active = false
+          interrupt.call
+        end
+        original.call(*args)
+      end
+      begin
+        post path, {}, 'HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'
+      ensure
+        store.singleton_class.send(:remove_method,
+                                   :replace_item_in_failed_queue)
+      end
+      refute active, "expected the retry to replace the stored failure"
+    end
+
+    it "claims a failed job atomically during concurrent retries" do
+      post_with_interrupted_retry "/failed/requeue/0" do
+        Resque::Failure.requeue_once(0)
+      end
+
+      assert_equal 200, last_response.status
+      assert_equal Resque::Failure.all(0)['retried_at'], last_response.body
+      assert_equal 1, Resque.size(:jobs)
+    end
+
+    it "does not retry a different failure if the list changes" do
+      Resque::Failure.create(
+        exception: StandardError.new('another error'),
+        worker: Resque::Worker.new(:jobs), queue: 'jobs',
+        payload: { 'class' => 'OtherJob', 'args' => [] }
+      )
+      post_with_interrupted_retry "/failed/requeue/0" do
+        Resque::Failure.remove(0)
+      end
+
+      assert_equal 409, last_response.status
+      assert_equal 0, Resque.size(:jobs)
+      assert_equal 1, Resque::Failure.count
+      assert_nil Resque::Failure.all(0)['retried_at']
+    end
+
     it "removes over POST" do
       post "/failed/remove/0"
 

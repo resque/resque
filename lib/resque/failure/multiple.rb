@@ -78,6 +78,18 @@ module Resque
         classes.first.requeue(*args)
       end
 
+      # Requeues a failure through the first backend if it has not been retried.
+      def self.requeue_once(id, queue = nil)
+        first = classes.first
+        if first.respond_to?(:requeue_once)
+          first.requeue_once(id, queue)
+        else
+          item = first.all(id, 1, queue)
+          return if item.is_a?(Hash) && item['retried_at']
+          first.requeue(id, queue)
+        end
+      end
+
       def self.requeue_all
         classes.first.requeue_all
       end
