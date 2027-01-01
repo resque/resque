@@ -28,6 +28,13 @@ describe "Resque::Failure::Redis" do
     assert_equal "cannot parse \xFF", message
   end
 
+  it 'keeps the whole backtrace when it has no resque job frame' do
+    backtrace = ["app/jobs/foo.rb:10:in `perform'", "app/runner.rb:5:in `<main>'"]
+    exception.set_backtrace(backtrace)
+    @redis_backend.save
+    assert_equal backtrace, Resque::Failure::Redis.all['backtrace']
+  end
+
   it '.each iterates correctly (does nothing) for no failures' do
     assert_equal 0, Resque::Failure::Redis.count
     Resque::Failure::Redis.each do |id, item|

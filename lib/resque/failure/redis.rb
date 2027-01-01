@@ -122,7 +122,7 @@ module Resque
 
       def filter_backtrace(backtrace)
         index = backtrace.index { |item| item.include?('/lib/resque/job.rb') }
-        backtrace.first(index.to_i)
+        index ? backtrace.first(index) : backtrace
       end
 
     end

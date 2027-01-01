@@ -19,6 +19,14 @@ describe "Resque::Failure::RedisMultiQueue" do
     Resque::Failure::RedisMultiQueue.all # should not raise an error
   end
 
+  it 'keeps the whole backtrace when it has no resque job frame' do
+    backtrace = ["app/jobs/foo.rb:10:in `perform'", "app/runner.rb:5:in `<main>'"]
+    exception.set_backtrace(backtrace)
+    @redis_backend.save
+    failure = Resque::Failure::RedisMultiQueue.all(0, 1, Resque::Failure.failure_queue_name(queue))
+    assert_equal backtrace, failure['backtrace']
+  end
+
   it '.each iterates correctly (does nothing) for no failures' do
     assert_equal 0, Resque::Failure::RedisMultiQueue.count
     Resque::Failure::RedisMultiQueue.each do |id, item|
