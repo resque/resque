@@ -1,3 +1,9 @@
+## Unreleased
+
+### Fixed
+
+* Keep the whole backtrace of a failed job when it has no `lib/resque/job.rb` frame, instead of storing an empty backtrace (#0000)
+
 ## 3.3.2
 
 ### Changed
