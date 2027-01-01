@@ -498,8 +498,9 @@ Configuration
 
 #### Redis
 
-You may want to change the Redis host and port Resque connects to, or
-set various other options at startup.
+By default Resque connects to the server in the `REDIS_URL` environment
+variable or, if it isn't set, to a local Redis on port 6379. You may want to
+change that, or set various other options at startup.
 
 Resque has a `redis` setter which can be given a string or a Redis
 object. This means if you're already using Redis in your app, Resque

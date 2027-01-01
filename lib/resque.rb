@@ -151,10 +151,11 @@ module Resque
   end
 
   # Returns the current Redis connection. If none has been created, will
-  # create a new one.
+  # create a new one with `Redis.new`, which connects to `ENV['REDIS_URL']`
+  # or, without it, to a local Redis on port 6379.
   def redis
     return @data_store if @data_store
-    self.redis = Redis.respond_to?(:connect) ? Redis.connect : "localhost:6379"
+    self.redis = Redis.new
     self.redis
   end
   alias :data_store :redis
