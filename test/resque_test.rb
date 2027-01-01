@@ -213,6 +213,21 @@ describe "Resque" do
     assert_equal "SomeIvarJob", payload['class']
   end
 
+  it "pushes new jobs to the front only while enqueue_front is enabled" do
+    original = Resque.enqueue_front
+    Resque.push(:jobs, class: 'First', args: [])
+    Resque.enqueue_front = true
+    Resque.push(:jobs, class: 'Second', args: [])
+    Resque.enqueue_to(:jobs, SomeMethodJob, 20, '/tmp')
+    Resque.enqueue_front = false
+    Resque.push(:jobs, class: 'Last', args: [])
+
+    assert_equal %w[SomeMethodJob Second First Last],
+                 4.times.map { Resque.pop(:jobs)['class'] }
+  ensure
+    Resque.enqueue_front = original
+  end
+
   describe "with people in the queue" do
     before do
       Resque.push(:people, { 'name' => 'chris' })
