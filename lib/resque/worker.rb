@@ -48,6 +48,8 @@ module Resque
 
     attr_accessor :pre_shutdown_timeout
 
+    # The signal that asks the child to terminate, when using new_kill_child
+    # logic. With anything but TERM, the child ignores TERM.
     attr_accessor :term_child_signal
 
     # decide whether to use new_kill_child logic
@@ -152,6 +154,7 @@ module Resque
       self.pre_shutdown_timeout = (ENV['RESQUE_PRE_SHUTDOWN_TIMEOUT'] || 0.0).to_f
       self.term_timeout = (ENV['RESQUE_TERM_TIMEOUT'] || 4.0).to_f
       self.term_child = ENV['TERM_CHILD']
+      self.term_child_signal = ENV['TERM_CHILD_SIGNAL'] || 'TERM'
       self.graceful_term = ENV['GRACEFUL_TERM']
       self.run_at_exit_hooks = ENV['RUN_AT_EXIT_HOOKS']
 
@@ -445,6 +448,9 @@ module Resque
     # USR2: Don't process any new jobs
     # CONT: Start processing jobs again after a USR2
     def register_signal_handlers
+      # Raises here, instead of in every child, if the signal can't be trapped
+      trap(term_child_signal, trap(term_child_signal, 'DEFAULT')) if term_child
+
       trap('TERM') { graceful_term ? shutdown : shutdown!  }
       trap('INT')  { shutdown!  }
 
@@ -465,14 +471,6 @@ module Resque
     end
 
     def unregister_signal_handlers
-      trap('TERM') do
-        trap('TERM') do
-          # Ignore subsequent term signals
-        end
-
-        raise TermException.new("SIGTERM")
-      end
-
       trap('INT', 'DEFAULT')
 
       begin
@@ -480,6 +478,16 @@ module Resque
         trap('USR1', 'DEFAULT')
         trap('USR2', 'DEFAULT')
       rescue ArgumentError
+      end
+
+      # A block rather than 'IGNORE', which commands run by the job would inherit
+      trap('TERM') {}
+      trap(term_child_signal) do
+        trap(term_child_signal) do
+          # Ignore subsequent term signals
+        end
+
+        raise TermException.new(term_child_signal)
       end
     end
 
@@ -593,10 +601,10 @@ module Resque
     end
 
     # Kills the forked child immediately with minimal remorse. The job it
-    # is processing will not be completed. Send the child a TERM signal,
+    # is processing will not be completed. Send the child <term_child_signal>,
     # wait <term_timeout> seconds, and then a KILL signal if it has not quit
     # If pre_shutdown_timeout has been set to a positive number, it will allow
-    # the child that many seconds before sending the aforementioned TERM and KILL.
+    # the child that many seconds before sending the aforementioned signals.
     def new_kill_child
       if @child
         unless child_already_exited?
@@ -605,8 +613,8 @@ module Resque
             return if wait_for_child_exit(pre_shutdown_timeout)
           end
 
-          log_with_severity :debug, "Sending TERM signal to child #{@child}"
-          Process.kill("TERM", @child)
+          log_with_severity :debug, "Sending #{term_child_signal} signal to child #{@child}"
+          Process.kill(term_child_signal, @child)
 
           if wait_for_child_exit(term_timeout)
             return

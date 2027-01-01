@@ -784,6 +784,8 @@ to clean up. These environment variables change that:
   `FORK_PER_JOB=false` there is no child, so `TERM` and `INT` raise
   `Resque::TermException` in the worker immediately, `USR1` does nothing, and
   neither timeout applies.
+* `TERM_CHILD_SIGNAL` - The signal to send the child instead of `TERM`, such as
+  `INT`. The child then ignores `TERM`. Requires `TERM_CHILD`.
 * `RESQUE_TERM_TIMEOUT` - Seconds the child has to exit after receiving `TERM`.
   Defaults to 4.
 * `RESQUE_PRE_SHUTDOWN_TIMEOUT` - Seconds to let the child keep working before
@@ -803,14 +805,14 @@ leading to frequent `Resque::TermException` errors.  For short running jobs, a s
 solution is to give a small amount of time for the job to finish
 before killing it.
 
-Resque doesn't handle this out of the box (for both cedar-14 and heroku-16), you need to
-install the [`resque-heroku-signals`](https://github.com/iloveitaly/resque-heroku-signals)
-addon which adds the required signal handling to make the behavior described above work.
-Related issue: https://github.com/resque/resque/issues/1559
+To accomplish this, set `RESQUE_PRE_SHUTDOWN_TIMEOUT` along with `TERM_CHILD=1` and
+`TERM_CHILD_SIGNAL=INT`, so that the child ignores Heroku's `TERM` and only stops when
+the worker tells it to (see [Signals](#signals)). `RESQUE_PRE_SHUTDOWN_TIMEOUT` plus
+`RESQUE_TERM_TIMEOUT` must be lower than the
+[heroku dyno timeout](https://devcenter.heroku.com/articles/limits#exit-timeout).
 
-To accomplish this, set `TERM_CHILD` and `RESQUE_PRE_SHUTDOWN_TIMEOUT` (see
-[Signals](#signals)). `RESQUE_PRE_SHUTDOWN_TIMEOUT` plus `RESQUE_TERM_TIMEOUT` must
-be lower than the [heroku dyno timeout](https://devcenter.heroku.com/articles/limits#exit-timeout).
+If your jobs call `Resque.heroku_will_terminate?`, keep using the
+[`resque-heroku-signals`](https://github.com/resque/resque-heroku-signals) gem, which provides it.
 
 #### Pausing all workers
 
