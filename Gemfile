@@ -19,7 +19,7 @@ gem "benchmark"
 gem "json"
 gem "minitest", "~> 5.11"
 gem "minitest-mock"
-gem "mocha", "~> 3.1", require: false
+gem "mocha", "~> 4.0", require: false
 gem "ostruct"
 gem "pry"
 gem "rack-test", "~> 2.0"
