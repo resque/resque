@@ -487,10 +487,10 @@ class Repository
 end
 ```
 
-It is important to run `ArchiveJob.perform_later(self.id, branch)` rather than `Resque.enqueue(Archive, self.id, branch)`.
-Otherwise Resque will process the job without actually doing anything.
-Even if you put an obviously buggy line like `0/0` in the `perform` method,
-the job will still succeed.
+`Resque.enqueue(ArchiveJob, self.id, branch)` does the same thing, as long as the
+job uses the `:resque` queue adapter. `Resque.enqueue_to` overrides its `queue_as`.
+Hooks such as `before_enqueue` aren't run for Active Job classes, so use Active Job's
+callbacks instead. `Resque.dequeue` doesn't support them.
 
 
 Configuration
