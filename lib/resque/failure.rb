@@ -113,8 +113,10 @@ module Resque
     end
 
     def self.clear_retried
-      each do |index, job|
-        remove(index) unless job['retried_at'].nil?
+      queues.each do |queue|
+        each(0, count(queue), queue) do |index, job|
+          remove(index, queue) unless job['retried_at'].nil?
+        end
       end
     end
 
