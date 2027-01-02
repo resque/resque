@@ -35,6 +35,29 @@ describe "Resque web" do
     end
   end
 
+  it "clears the retried jobs of every failed queue" do
+    with_failure_backend Resque::Failure::RedisMultiQueue do
+      %w[mail jobs].each do |queue|
+        2.times do
+          Resque::Failure.create(
+            exception: StandardError.new("boom"),
+            worker: Resque::Worker.new(queue),
+            queue: queue, payload: { "class" => "SomeJob", "args" => [] }
+          )
+        end
+        Resque::Failure.requeue(0, "#{queue}_failed")
+      end
+
+      post "/failed/clear_retried"
+
+      assert_equal 302, last_response.status
+      %w[mail_failed jobs_failed].each do |queue|
+        assert_equal 1, Resque::Failure.count(queue)
+        assert_nil Resque::Failure.all(0, 1, queue)["retried_at"]
+      end
+    end
+  end
+
   it "shows full queue names with colons on both worker pages" do
     worker = Resque::Worker.new("jobs:urgent", "jobs:low")
     worker.register_worker
