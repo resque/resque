@@ -2,6 +2,7 @@ require 'open-uri'
 require 'logger'
 require 'optparse'
 require 'fileutils'
+require 'ipaddr'
 require 'rack'
 begin
   require 'rackup'
@@ -84,6 +85,12 @@ module Resque
       options.fetch(:host) { HOST }
     end
 
+    def local_host?
+      host == HOST || IPAddr.new(host).loopback?
+    rescue IPAddr::Error
+      false
+    end
+
     def url
       h = host.include?(':') ? "[#{host}]" : host
       "http://#{h}:#{port}"
@@ -102,6 +109,10 @@ module Resque
         logger.info "Using URL Prefix '#{url_prefix}'"
         Resque::Server.url_prefix = url_prefix
       end
+      # In development, the default environment, Sinatra only answers to local
+      # hostnames. Keep that DNS rebinding protection while we listen locally,
+      # but let other machines use any hostname that reaches us.
+      app.set(:host_authorization, permitted_hosts: []) unless local_host?
       app.set(options.merge web_runner: self)
       path = (ENV['RESQUECONFIG'] || args.first)
       load_config_file(path.to_s.strip) if path
