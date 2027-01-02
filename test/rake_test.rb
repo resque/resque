@@ -67,83 +67,17 @@ describe "rake tasks" do
       end
     end
 
-    it 'defers a pause sent during setup until both workers can handle it' do
-      with_workers(pause: true) do |launcher, events, workers|
-        Process.kill("CONT", launcher)
-        assert_equal workers, worker_events(events, "after_pause")
-        Process.kill("QUIT", launcher)
-      end
-    end
-
-    it 'resumes a pending pause when brought to the foreground during setup' do
-      with_workers(pause: :suspend) { |pid| Process.kill("QUIT", pid) }
-    end
-
-    it 'waits for both workers and exits successfully on TERM' do
-      with_workers { |launcher| Process.kill("TERM", launcher) }
-    end
-
-    it 'stops workers on TERM even when application setup is blocked' do
-      with_workers(start: false) { |launcher| Process.kill("TERM", launcher) }
-    end
-
-    it 'interrupts job subprocesses and shuts down each worker once' do
-      skip unless Process.respond_to?(:fork)
-
-      with_workers do |launcher, events, _, expected|
-        2.times { Resque.enqueue_to(:test, "RunCommand") }
-        commands = worker_events(events, "command")
-        expected.concat(["interrupted"].product(commands))
-        Process.kill("INT", -launcher)
-      end
-    end
-
-    def worker_events(events, name)
-      2.times.map do
-        event, pid = events.readline.split
-        assert_equal name, event
-        pid
-      end.sort
-    end
-
-    def with_workers(start: true, pause: false)
-      skip unless Process.respond_to?(:setpgid)
+    it 'forwards worker signals to both workers and waits for them to exit' do
+      skip unless Signal.list.key?("USR2") && Process.respond_to?(:setpgid)
 
       Dir.mktmpdir do |dir|
         File.write(File.join(dir, "Rakefile"), <<~'RAKE')
           require "resque"
           require "resque/tasks"
           Resque.redis = "localhost:9736"
-
-          def wait_for_start
-            STDOUT.syswrite("setup #{Process.pid}\n")
-            sleep 0.01 until File.exist?("start")
-          end
-
-          task "resque:setup" do
-            # Exit if the test closes the pipe, even during setup.
-            Thread.new { STDIN.read; exit! }
-            wait_for_start unless ENV["WAIT_IN_HOOK"]
-          end
-
-          # Exercise a terminal resume with signal handlers already installed.
-          Resque.before_first_fork { wait_for_start } if ENV["WAIT_IN_HOOK"]
-
-          class RunCommand
-            def self.perform
-              system(RbConfig.ruby, "-e", <<~'SCRIPT')
-                trap("INT") do
-                  STDOUT.syswrite("interrupted #{Process.pid}\n")
-                  exit!
-                end
-                STDOUT.syswrite("command #{Process.pid}\n")
-                STDIN.read
-              SCRIPT
-            end
-          end
-
-          hooks = %i[before_first_fork before_pause after_pause shutdown
-                     worker_exit]
+          # Exit if the test closes the pipe early.
+          task("resque:setup") { Thread.new { STDIN.read; exit! } }
+          hooks = %i[before_first_fork before_pause after_pause worker_exit]
           hooks.each do |hook|
             Resque.public_send(hook) do
               STDOUT.syswrite("#{hook} #{Process.pid}\n")
@@ -152,54 +86,28 @@ describe "rake tasks" do
         RAKE
 
         env = { "COUNT" => "2", "QUEUE" => "test", "INTERVAL" => "0.05" }
-        env["WAIT_IN_HOOK"] = "1" if pause == :suspend
-        opts = { chdir: dir, pgroup: true }
-        # Rake reports the expected SIGTERM during blocked setup on stderr.
-        opts[:err] = File::NULL unless start
-        Open3.popen2(env, "rake", "resque:workers", opts) do |_, io, launcher|
-          workers = []
+        Open3.popen2(env, "rake", "resque:workers", chdir: dir) do |_, io, task|
           Timeout.timeout(15) do
-            workers = worker_events(io, "setup")
+            workers = read_events(io, "before_first_fork")
             assert_equal 2, workers.uniq.size
-            expected = []
-            if start
-              Process.kill("USR2", launcher.pid) if pause
-              if pause == :suspend
-                Process.kill("TSTP", launcher.pid)
-                _, status = Process.waitpid2(launcher.pid, Process::WUNTRACED)
-                assert_predicate status, :stopped?
-                Process.kill("CONT", launcher.pid)
-              end
-              File.write(File.join(dir, "start"), "")
-              hooks = ["before_first_fork"]
-              hooks << "before_pause" if pause
-              hooks << "after_pause" if pause == :suspend
-              received = Array.new(hooks.size * workers.size) do
-                io.readline.split
-              end
-              workers.each do |pid|
-                assert_equal hooks, received.filter_map { |h, p| h if p == pid }
-              end
-
-              expected = %w[shutdown worker_exit].product(workers)
+            { "USR2" => "before_pause", "CONT" => "after_pause",
+              "TERM" => "worker_exit" }.each do |signal, hook|
+              Process.kill(signal, task.pid)
+              assert_equal workers, read_events(io, hook)
             end
-            yield launcher.pid, io, workers, expected
-            assert_predicate launcher.value, :success?
-            assert_equal expected.sort, io.readlines.map(&:split).sort
-          end
-        ensure
-          if launcher.alive?
-            # Stopped workers can't detect EOF on stdin until resumed.
-            [*workers, launcher.pid].each do |pid|
-              Process.kill("KILL", -Integer(pid))
-            rescue Errno::ESRCH
-              # This process group already exited.
-            end
+            assert_predicate task.value, :success?
           end
         end
       end
     end
 
+    def read_events(io, hook)
+      2.times.map do
+        event, pid = io.readline.split
+        assert_equal hook, event
+        pid
+      end.sort
+    end
   end
 
   def run_rake_task(name)

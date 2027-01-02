@@ -442,9 +442,7 @@ module Resque
           trap('USR1') { kill_child }
         end
         trap('USR2') { pause_processing }
-        # A job-control CONT can wake the process before a queued USR2.
-        # Only a transition out of a pause should run after_pause hooks.
-        trap('CONT') { unpause_processing if @paused }
+        trap('CONT') { unpause_processing }
       rescue ArgumentError
         log_with_severity :warn, "Signals QUIT, USR1, USR2, and/or CONT not supported."
       end

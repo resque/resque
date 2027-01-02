@@ -178,15 +178,11 @@ Or, you can start multiple workers:
 
     $ COUNT=2 QUEUE=* rake resque:workers
 
-For development, this starts two workers in separate processes. Send
-[worker signals](#signals) to the `resque:workers` process to control both
-workers. For example, send `USR2` to pause them and `CONT` to resume. On
-`TERM`, `INT` (Ctrl-C) or `QUIT`, the launcher forwards the signal and waits
-for the workers to exit.
-
-On POSIX, you can pause workers while they are starting up. Each worker
-applies the pause before picking up its first job. Ctrl-C also interrupts
-commands started by jobs, and Ctrl-Z suspends the workers with the launcher.
+For development, this starts two workers in separate processes. Once the
+workers are running, send [worker signals](#signals) to the `resque:workers`
+process to control them together. For example, send `USR2` to pause them and
+`CONT` to resume. The launcher forwards `TERM`, `INT` (Ctrl-C) and `QUIT` to
+the workers and waits for them to exit.
 
 #### Priorities and Queue Lists
 
@@ -743,8 +739,7 @@ Resque workers respond to a few different signals:
 * `TERM` / `INT` - Immediately kill child then exit
 * `USR1` - Immediately kill child but don't exit
 * `USR2` - Don't start to process any new jobs
-* `CONT` - Start to process new jobs again after a USR2. The
-  `after_pause` hook runs when the worker resumes from a pause.
+* `CONT` - Start to process new jobs again after a USR2
 
 If you want to gracefully shutdown a Resque worker, use `QUIT`.
 
