@@ -73,6 +73,12 @@ module Resque
       show(page.to_sym, false).gsub(/\s{1,}/, ' ')
     end
 
+    # Queue names, worker IDs and Redis keys can contain slashes. The match is
+    # lazy to leave the trailing slash of a URL out of the name.
+    slashes = {
+      mustermann_opts: { capture: { id: /.+?/, queue: /.+?/, key: /.+?/ } }
+    }
+
     # to make things easier on ourselves
     get "/?" do
       redirect url_path(:overview)
@@ -83,7 +89,7 @@ module Resque
         show_for_polling(page)
       end
 
-      get "/#{page}/:id.poll/?" do
+      get "/#{page}/:id.poll/?", slashes do
         show_for_polling(page)
       end
     end
@@ -93,17 +99,17 @@ module Resque
         show page
       end
 
-      get "/#{page}/:id/?" do
+      get "/#{page}/:id/?", slashes do
         show page
       end
     end
 
-    post "/queues/:id/remove" do
+    post "/queues/:id/remove", slashes do
       Resque.remove_queue(params[:id])
       redirect u('queues')
     end
 
-    post "/queues/:id/remove-job" do
+    post "/queues/:id/remove-job", slashes do
       begin
         # Older forms send plain JSON. Keep the exact bytes for Redis LREM.
         payload = params[:payload]
@@ -128,7 +134,7 @@ module Resque
       end
     end
 
-    get "/failed/:queue" do
+    get "/failed/:queue/?", slashes do
       if Resque::Failure.url
         redirect Resque::Failure.url
       else
@@ -146,7 +152,7 @@ module Resque
       redirect u('failed')
     end
 
-    post "/failed/:queue/clear" do
+    post "/failed/:queue/clear", slashes do
       Resque::Failure.clear params[:queue]
       redirect u('failed')
     end
@@ -156,7 +162,7 @@ module Resque
       redirect u('failed')
     end
 
-    post "/failed/:queue/requeue/all" do
+    post "/failed/:queue/requeue/all", slashes do
       Resque::Failure.requeue_queue Resque::Failure.job_queue_name(params[:queue])
       redirect url_path("/failed/#{params[:queue]}")
     end
@@ -171,7 +177,7 @@ module Resque
       end
     end
 
-    post "/failed/:queue/requeue/:index/?" do
+    post "/failed/:queue/requeue/:index/?", slashes do
       check_failure_id(params[:index], params[:queue])
       Resque::Failure.requeue(params[:index], params[:queue])
       if request.xhr?
@@ -187,7 +193,7 @@ module Resque
       redirect u('failed')
     end
 
-    post "/failed/:queue/remove/:index/?" do
+    post "/failed/:queue/remove/:index/?", slashes do
       check_failure_id(params[:index], params[:queue])
       Resque::Failure.remove(params[:index], params[:queue])
       redirect url_path("/failed/#{params[:queue]}")
@@ -201,7 +207,7 @@ module Resque
       show :stats
     end
 
-    get "/stats/keys/:key/?" do
+    get "/stats/keys/:key/?", slashes do
       show :stats
     end
 

@@ -295,6 +295,79 @@ describe "Resque web" do
     end
   end
 
+  describe "with a slash in the queue name" do
+    def submit(action, params = {})
+      get last_request.path
+      assert_includes CGI.unescapeHTML(last_response.body), %(action="#{action}")
+      post action, params
+      assert last_response.redirect?, "POST #{action} gave #{last_response.status}"
+      follow_redirect!
+      follow_redirect! if last_response.redirect?
+      assert last_response.ok?, last_response.errors
+    end
+
+    it "shows the queue and removes a job and the queue" do
+      Resque.push("mail/urgent", class: "SomeJob", args: [1])
+      Resque.push("mail/urgent", class: "OtherJob", args: [2])
+      Resque.push("mail", class: "SomeJob", args: [3])
+
+      get "/queues"
+      assert_includes CGI.unescapeHTML(last_response.body), 'href="/queues/mail/urgent"'
+
+      ["/queues/mail/urgent", "/queues/mail/urgent/", "/queues/mail%2Furgent"].each do |path|
+        get path
+        assert last_response.ok?, path
+        assert_includes CGI.unescapeHTML(last_response.body), "Pending jobs on <span class='hl'>mail/urgent</span>"
+      end
+
+      submit "/queues/mail/urgent/remove-job", payload: Resque.encode(class: "SomeJob", args: [1])
+      assert_equal "OtherJob", Resque.peek("mail/urgent")["class"]
+      assert_equal 1, Resque.size("mail/urgent")
+
+      submit "/queues/mail/urgent/remove"
+      assert_equal ["mail"], Resque.queues
+      assert_equal 1, Resque.size("mail")
+    end
+
+    it "shows, retries, removes and clears its failures" do
+      with_failure_backend Resque::Failure::RedisMultiQueue do
+        3.times do
+          Resque::Failure.create(exception: StandardError.new("boom"), worker: Resque::Worker.new("mail/urgent"),
+                                 queue: "mail/urgent", payload: { "class" => "SomeJob", "args" => [] })
+        end
+        path = "/failed/mail/urgent_failed"
+
+        get path
+        assert last_response.ok?, last_response.errors
+        assert_includes CGI.unescapeHTML(last_response.body), "Failed Jobs on 'mail/urgent_failed'"
+
+        submit "#{path}/requeue/0"
+        assert_equal 1, Resque.size("mail/urgent")
+
+        submit "#{path}/requeue/all"
+        assert_equal 4, Resque.size("mail/urgent")
+
+        submit "#{path}/remove/0"
+        assert_equal 2, Resque::Failure.count("mail/urgent_failed")
+
+        submit "#{path}/clear"
+        assert_equal 0, Resque::Failure.count("mail/urgent_failed")
+      end
+    end
+
+    it "shows the worker and the Redis key" do
+      worker = Resque::Worker.new("mail/urgent")
+      worker.register_worker
+      Resque.push("mail/urgent", class: "SomeJob", args: [])
+
+      ["/workers/#{worker}", "/workers/#{worker}.poll", "/working/#{worker}", "/stats/keys/queue:mail/urgent"].each do |path|
+        get path
+        assert last_response.ok?, path
+      end
+      assert_includes last_response.body, "SomeJob"
+    end
+  end
+
   # Failed
   describe "on GET to /failed" do
     before { get "/failed" }
