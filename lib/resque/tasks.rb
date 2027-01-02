@@ -26,19 +26,37 @@ namespace :resque do
 
   desc "Start multiple Resque workers. Should only be used in dev mode."
   task :workers do
-    threads = []
-
-    if ENV['COUNT'].to_i < 1
+    count = ENV['COUNT'].to_i
+    if count < 1
       abort "set COUNT env var, e.g. $ COUNT=2 rake resque:workers"
     end
 
-    ENV['COUNT'].to_i.times do
-      threads << Thread.new do
-        system "rake resque:work"
+    workers = []
+    handlers = {}
+    forward = lambda do |signal|
+      workers.each do |worker|
+        Process.kill(signal, worker.pid) if worker.alive?
+      rescue Errno::ESRCH
+        # The worker exited before the signal reached it.
       end
     end
 
-    threads.each { |thread| thread.join }
+    begin
+      (%w[TERM INT QUIT USR1 USR2 CONT] & Signal.list.keys).each do |signal|
+        handlers[signal] = Signal.trap(signal) { forward.call(signal) }
+      end
+
+      # Let the launcher receive Ctrl-C once, then signal only the workers.
+      options = Process.respond_to?(:setpgid) ? { pgroup: true } : {}
+      count.times do
+        pid = Process.spawn("rake", "resque:work", options)
+        workers << Process.detach(pid)
+      end
+    ensure
+      forward.call("TERM") if workers.size < count
+      workers.each(&:join)
+      handlers.each { |signal, handler| Signal.trap(signal, handler) }
+    end
   end
 
   # Defined for backwards compatibility.

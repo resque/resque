@@ -1,6 +1,9 @@
 require "rake"
 require "test_helper"
 require "mocha"
+require "open3"
+require "timeout"
+require "tmpdir"
 
 describe "rake tasks" do
   before do
@@ -64,6 +67,47 @@ describe "rake tasks" do
       end
     end
 
+    it 'forwards worker signals to both workers and waits for them to exit' do
+      skip unless Signal.list.key?("USR2") && Process.respond_to?(:setpgid)
+
+      Dir.mktmpdir do |dir|
+        File.write(File.join(dir, "Rakefile"), <<~'RAKE')
+          require "resque"
+          require "resque/tasks"
+          Resque.redis = "localhost:9736"
+          # Exit if the test closes the pipe early.
+          task("resque:setup") { Thread.new { STDIN.read; exit! } }
+          hooks = %i[before_first_fork before_pause after_pause worker_exit]
+          hooks.each do |hook|
+            Resque.public_send(hook) do
+              STDOUT.syswrite("#{hook} #{Process.pid}\n")
+            end
+          end
+        RAKE
+
+        env = { "COUNT" => "2", "QUEUE" => "test", "INTERVAL" => "0.05" }
+        Open3.popen2(env, "rake", "resque:workers", chdir: dir) do |_, io, task|
+          Timeout.timeout(15) do
+            workers = read_events(io, "before_first_fork")
+            assert_equal 2, workers.uniq.size
+            { "USR2" => "before_pause", "CONT" => "after_pause",
+              "TERM" => "worker_exit" }.each do |signal, hook|
+              Process.kill(signal, task.pid)
+              assert_equal workers, read_events(io, hook)
+            end
+            assert_predicate task.value, :success?
+          end
+        end
+      end
+    end
+
+    def read_events(io, hook)
+      2.times.map do
+        event, pid = io.readline.split
+        assert_equal hook, event
+        pid
+      end.sort
+    end
   end
 
   def run_rake_task(name)
