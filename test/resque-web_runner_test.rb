@@ -1,4 +1,5 @@
 require 'test_helper'
+require 'tempfile'
 require 'rack/test'
 require 'resque/server'
 require 'resque/web_runner'
@@ -241,6 +242,54 @@ describe 'Resque::WebRunner' do
       it 'logs a host:port connection as given' do
         web_runner("-r", "localhost:6379:2", skip_launch: true)
         assert_includes @log.string, "Using Redis connection 'localhost:6379:2'"
+      end
+    end
+
+    describe 'answering to hostnames in development' do
+      def status_for(hostname)
+        Rack::MockRequest.new(Resque::Server.new).get("/stats.txt", "HTTP_HOST" => "#{hostname}:5678").status
+      end
+
+      before { Resque::Server.stubs(:environment).returns(:development) }
+
+      after do
+        # Back to the default, which Resque::Server inherits from Sinatra.
+        [:host_authorization, :host_authorization=].each do |name|
+          next unless Resque::Server.singleton_methods(false).include?(name)
+
+          Resque::Server.singleton_class.send(:remove_method, name)
+        end
+      end
+
+      it 'answers to any hostname when listening on other interfaces' do
+        web_runner("-o", "0.0.0.0", skip_launch: true)
+
+        assert_equal 200, status_for("resque.example.com")
+        assert_equal 200, status_for("localhost")
+      end
+
+      it 'keeps the host check when listening locally' do
+        skip "Sinatra #{Sinatra::VERSION} has no host check" unless Sinatra::Base.respond_to?(:host_authorization)
+
+        [[], ["-o", "localhost"], ["-o", "127.0.0.1"], ["-o", "::1"]].each do |args|
+          web_runner(*args, skip_launch: true)
+
+          assert_equal 403, status_for("resque.example.com"), args.inspect
+          assert_equal 200, status_for("localhost"), args.inspect
+        end
+      end
+
+      it 'leaves the last word to the config file' do
+        skip "Sinatra #{Sinatra::VERSION} has no host check" unless Sinatra::Base.respond_to?(:host_authorization)
+
+        config = Tempfile.new("resque_config")
+        config.write("set :host_authorization, permitted_hosts: ['resque.example.com']")
+        config.close
+        ENV['RESQUECONFIG'] = config.path
+        web_runner("-o", "0.0.0.0", skip_launch: true)
+
+        assert_equal 200, status_for("resque.example.com")
+        assert_equal 403, status_for("other.example.com")
       end
     end
 

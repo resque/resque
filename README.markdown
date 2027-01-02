@@ -304,6 +304,11 @@ resque-web has no authentication, so anyone who can reach the port can
 manage your queues and failed jobs. Put it behind a firewall or an
 authenticating proxy when you do this.
 
+While it listens on `localhost`, resque-web answers 403 "Host not
+permitted" to unknown hostnames, unless `RACK_ENV` is set to something
+other than `development`. This protects it from DNS rebinding. With any
+other host it answers to every hostname.
+
 If you have a Resque config file you want evaluated just pass it to
 the script as the final argument:
 
